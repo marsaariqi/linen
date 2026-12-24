@@ -17,6 +17,7 @@ export default function TabBar({ onOpenOverview }: Props) {
     requestCloseOthers,
     requestCloseAll,
     revealInExplorer,
+    saveTab,
     saveTabAs,
   } = useTabStore()
   const [showMenu, setShowMenu] = useState<string | null>(null)
@@ -204,50 +205,66 @@ export default function TabBar({ onOpenOverview }: Props) {
         </button>
       </div>
 
-      {showMenu && (
-        <div
-          ref={menuRef}
-          className="fixed bg-popover text-popover-foreground border border-border rounded-lg shadow-xl z-[100] py-1.5 min-w-[180px] animate-in fade-in zoom-in duration-100"
-          style={{ top: menuPos.y, left: menuPos.x }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            onClick={() => { requestCloseTab(showMenu); setShowMenu(null) }}
-            className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 cursor-pointer"
+      {showMenu && (() => {
+        const menuTab = tabs.find(t => t.id === showMenu)
+        const hasFile = Boolean(menuTab?.filePath)
+        const isDirty = menuTab?.isDirty === 1
+        return (
+          <div
+            ref={menuRef}
+            className="fixed bg-popover text-popover-foreground border border-border rounded-lg shadow-xl z-[100] py-1.5 min-w-[180px] animate-in fade-in zoom-in duration-100"
+            style={{ top: menuPos.y, left: menuPos.x }}
+            onClick={(e) => e.stopPropagation()}
           >
-            <X size={14} />
-            Close Tab
-          </button>
-          <button
-            onClick={() => { requestCloseOthers(showMenu); setShowMenu(null) }}
-            className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
-          >
-            Close Others
-          </button>
-          <button
-            onClick={() => { requestCloseAll(); setShowMenu(null) }}
-            className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
-          >
-            Close All
-          </button>
-          <div className="h-px bg-border my-1" />
-          <button
-            onClick={() => { saveTabAs(showMenu); setShowMenu(null) }}
-            className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 cursor-pointer"
-          >
-            <Save size={14} />
-            Save As...
-          </button>
-          <button
-            onClick={() => { revealInExplorer(showMenu); setShowMenu(null) }}
-            disabled={!tabs.find(t => t.id === showMenu)?.filePath}
-            className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 disabled:opacity-50 disabled:hover:bg-transparent cursor-pointer"
-          >
-            <FolderOpen size={14} />
-            Reveal in Explorer
-          </button>
-        </div>
-      )}
+            <button
+              onClick={() => { requestCloseTab(showMenu); setShowMenu(null) }}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 cursor-pointer"
+            >
+              <X size={14} />
+              Close Tab
+            </button>
+            <button
+              onClick={() => { requestCloseOthers(showMenu); setShowMenu(null) }}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
+            >
+              Close Others
+            </button>
+            <button
+              onClick={() => { requestCloseAll(); setShowMenu(null) }}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
+            >
+              Close All
+            </button>
+            <div className="h-px bg-border my-1" />
+            {hasFile && (
+              <button
+                onClick={() => { void saveTab(showMenu); setShowMenu(null) }}
+                disabled={!isDirty}
+                className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 disabled:opacity-50 disabled:hover:bg-transparent cursor-pointer"
+                title={isDirty ? 'Save changes (Ctrl+S)' : 'No unsaved changes'}
+              >
+                <Save size={14} />
+                Save
+              </button>
+            )}
+            <button
+              onClick={() => { void saveTabAs(showMenu); setShowMenu(null) }}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 cursor-pointer"
+            >
+              <Save size={14} />
+              Save As...
+            </button>
+            <button
+              onClick={() => { revealInExplorer(showMenu); setShowMenu(null) }}
+              disabled={!hasFile}
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 disabled:opacity-50 disabled:hover:bg-transparent cursor-pointer"
+            >
+              <FolderOpen size={14} />
+              Reveal in Explorer
+            </button>
+          </div>
+        )
+      })()}
     </div>
   )
 }

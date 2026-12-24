@@ -14,33 +14,35 @@ Linen lets you write and preview Markdown with **real-time rendering**, **Mermai
 
 Press `Ctrl+Shift+V` to cycle through modes, or click the toolbar buttons:
 
-| Icon      | Mode        | Description                                                                             |
-| --------- | ----------- | --------------------------------------------------------------------------------------- |
-| &lt;/&gt; | **Source**  | Edit raw Markdown in a full-width code editor                                           |
-| ║         | **Split**   | Source editor (left) + live preview (right)                                             |
-| 📖        | **Preview** | Full-width rendered output — click **Edit** or press `Ctrl+E` to unlock WYSIWYG editing |
+| Icon      | Mode        | Description                                                                                  |
+| --------- | ----------- | -------------------------------------------------------------------------------------------- |
+| &lt;/&gt; | **Source**  | Edit raw Markdown in CodeMirror 6 with line numbers, syntax highlighting, and Copy           |
+| ║         | **Split**   | Raw Source (left) + live rendered Preview (right) with optional Sync Scroll                  |
+| 📖        | **Preview** | Full-width rendered reader — click **Edit** or press `Ctrl+E` to unlock full-width Live Edit |
 
-> **Pro tip**: In Split or Preview mode, click the **Edit** button (or press `Ctrl+E`) to unlock the preview pane for rich-text WYSIWYG editing with a formatting toolbar. If your document contains HTML tags, a warning will appear — raw HTML can be altered in WYSIWYG mode.
+> **Pro tip**: In **Live Edit** (`Ctrl+E` in Preview), raw Markdown remains the single source of truth — headings, checkboxes, KaTeX math, `pele` diagrams, and interactive **GFM tables** render inline while keeping 100% pure Markdown with zero HTML corruption.
 
 ---
 
 ## Keyboard Shortcuts
 
-| Shortcut         | Action                                        |
-| ---------------- | --------------------------------------------- |
-| `Ctrl+S`         | Save current file                             |
-| `Ctrl+O`         | Open a `.md` file                             |
-| `Ctrl+N`         | New untitled tab                              |
-| `Ctrl+W`         | Close current tab                             |
-| `Ctrl+Tab`       | Next tab                                      |
-| `Ctrl+Shift+Tab` | Previous tab                                  |
-| `Ctrl+B`         | Toggle sidebar                                |
-| `Ctrl+F`         | Find & Replace (with match case + whole word) |
-| `Ctrl+Shift+V`   | Cycle view modes (Source → Split → Preview)   |
-| `Ctrl+E`         | Toggle Edit / Lock in the preview pane        |
-| `Ctrl+Plus/=`    | Zoom in source editor                         |
-| `Ctrl+Minus`     | Zoom out source editor                        |
-| `Ctrl+0`         | Reset source editor zoom                      |
+| Shortcut         | Action                                          |
+| ---------------- | ----------------------------------------------- |
+| `Ctrl+S`         | Save current file                               |
+| `Ctrl+Shift+S`   | Save As...                                      |
+| `Ctrl+O`         | Open `.md`, `.markdown`, `.mdx`, or `.txt` files|
+| `Ctrl+N`         | New untitled tab                                |
+| `Ctrl+W`         | Close current tab (with unsaved-change prompt)  |
+| `Ctrl+Tab`       | Next tab                                        |
+| `Ctrl+Shift+Tab` | Previous tab                                    |
+| `Ctrl+Shift+A`   | Open searchable **All Tabs** card overview      |
+| `Ctrl+\`         | Toggle sidebar (Outline & Workspace Files)      |
+| `Ctrl+F` / `H`   | Find / Find & Replace                           |
+| `Ctrl+Shift+V`   | Cycle view modes (Source → Split → Preview)     |
+| `Ctrl+E`         | Toggle Live Edit / Lock in the preview pane     |
+| `Ctrl+B` / `I`   | Bold / Italic in the editor                     |
+| `Ctrl+K`         | Insert link in Live Edit                        |
+| `Ctrl+Plus/-`    | Zoom in / out across all views (`Ctrl+0` reset) |
 
 ---
 
@@ -198,15 +200,15 @@ Linen includes three themes — change them in **Settings**:
 
 ## Tips
 
-- **Drag and Drop**: Simply drag `.md` or `.txt` files from your computer directly into the Linen window to open them as new tabs.
-- **Export**: In Preview mode, use the export buttons in the top right to save your document as a standalone HTML file or print it to a PDF. PDF exports are automatically optimized for printing with a high-contrast light theme and proper multi-page support.
-- **Zooming**: In Source mode, use `Ctrl + Mouse Wheel` or `Ctrl` and `+/-` to adjust the editor's font size. Use `Ctrl + 0` to reset.
-- **Sync Scroll**: In Split view, use the **Sync Scroll** toggle in the toolbar to link or unlink the editor and preview scroll positions. This button is available even when the preview is unlocked for editing.
-- **Tabs**: Create new tabs with `Ctrl+N`, close with `Ctrl+W`, and switch with `Ctrl+Tab` / `Ctrl+Shift+Tab`. Right-click any tab for context actions — close, close others, or reveal the file in Explorer.
-- **Find & Replace**: `Ctrl+F` opens the search bar. Toggle match case and whole word. Replace works in all editable modes.
-- **WYSIWYG Editing**: Unlock the preview with `Ctrl+E` to edit with a rich-text toolbar. If your document has HTML tags, a warning will appear — HTML may be altered in WYSIWYG mode.
-- **Auto-save**: Your session is saved automatically and restored when you reopen Linen.
-- **Open App Folder**: Go to _Settings → Open App Folder_ to find where Linen stores your data.
+- **Copy for Feishu / Docs**: Click **Copy** in Preview mode to copy formatted rich HTML (with light-theme styles, highlighted code, and PNG-rendered diagrams) ready to paste into Feishu, Lark, Notion, or Google Docs. In **Settings → Preview Copy Table Format**, switch between **Rich HTML Table** (for Docs/Notion) and **Markdown Code Block** (for Feishu Messenger/chat). Use **Copy** in Source mode for raw Markdown.
+- **Export**: In Preview mode, open the **Export** dropdown to save a standalone HTML file or print cleanly to PDF with automatic high-contrast light styling (including `pele` diagrams).
+- **Tab Management**: Tabs shrink dynamically before scrolling; middle-click to close, drag to reorder, double-click empty space for a new tab, or press `Ctrl+Shift+A` for the searchable **All Tabs** card overview.
+- **Live Preview Tables**: In Live Edit, click any table cell to edit inline, press `Tab` to move across cells (auto-adding rows at the end), `Shift+Enter` for `<br>`, or use the table toolbar to add/remove rows & columns and toggle alignment — always saving pure GFM Markdown.
+- **Workspace & Recent Files**: Open the Sidebar (`Ctrl+\`) and switch to the **Files** tab to browse a project folder or jump back to recent files.
+- **Drag and Drop**: Drag `.md`, `.markdown`, `.mdx`, or `.txt` files directly into Linen to open them as tabs.
+- **Pasted Images**: Pasting screenshots saves PNG files cleanly into `./assets/` next to your saved document instead of cluttering Markdown with base64 blobs.
+- **Zooming**: Use `Ctrl + Mouse Wheel` or `Ctrl` and `+/-` to adjust font size across Source, Live Edit, and Preview (`Ctrl + 0` or click the status-bar size badge to reset).
+- **Auto-save & External Changes**: Your session persists automatically, and Linen notifies you if an open file changes on disk externally.
 
 ---
 

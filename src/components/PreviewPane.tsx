@@ -11,11 +11,12 @@ import {
 } from '../lib/richCopy'
 import { resolveMarkdownImageSrc } from '../lib/imageAssets'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
-import { Lock, Unlock, FileDown, Printer, Link as LinkIcon, Unlink, Copy, Check } from 'lucide-react'
+import { Lock, Unlock, FileDown, FileCode, Printer, Link as LinkIcon, Unlink, Copy, Check, ChevronDown } from 'lucide-react'
 import LivePreviewEditor from './LivePreviewEditor'
 import ExternalLinkDialog from './ExternalLinkDialog'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeTextFile } from '@tauri-apps/plugin-fs'
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 
 interface Props {
   content: string
@@ -41,6 +42,9 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
   const [exportSuccessPath, setExportSuccessPath] = useState<string | null>(null)
   const [copiedRich, setCopiedRich] = useState(false)
   const [isCopyingRich, setIsCopyingRich] = useState(false)
+  const [exportMenuPos, setExportMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const exportBtnRef = useRef<HTMLButtonElement>(null)
+  const exportMenuRef = useRef<HTMLDivElement>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastRenderContextRef = useRef<{ tabId: string; isEditable: boolean }>({
     tabId: '',
@@ -59,7 +63,9 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
     if (!viewRef.current || isCopyingRich) return
     setIsCopyingRich(true)
     try {
-      const ok = await copyRichElementToClipboard(viewRef.current)
+      const ok = await copyRichElementToClipboard(viewRef.current, {
+        tableStyle: settings.copyTableStyle,
+      })
       if (ok) {
         setCopiedRich(true)
         if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
@@ -68,7 +74,43 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
     } finally {
       setIsCopyingRich(false)
     }
-  }, [isCopyingRich])
+  }, [isCopyingRich, settings.copyTableStyle])
+
+  const toggleExportMenu = useCallback(() => {
+    if (exportMenuPos) {
+      setExportMenuPos(null)
+      return
+    }
+    const rect = exportBtnRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const menuWidth = 172
+    const left = Math.min(rect.left, window.innerWidth - menuWidth - 12)
+    setExportMenuPos({ top: rect.bottom + 6, left: Math.max(8, left) })
+  }, [exportMenuPos])
+
+  useEffect(() => {
+    if (!exportMenuPos) return
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(target) &&
+        exportBtnRef.current &&
+        !exportBtnRef.current.contains(target)
+      ) {
+        setExportMenuPos(null)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportMenuPos(null)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [exportMenuPos])
 
   useEffect(() => {
     return () => {
@@ -176,7 +218,6 @@ ${cleanHtml}
   const handleOpenExportFolder = async () => {
     if (exportSuccessPath) {
       try {
-        const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
         await revealItemInDir(exportSuccessPath)
       } catch (err) {
         console.error('Failed to open export folder', err)
@@ -506,7 +547,6 @@ ${cleanHtml}
   const handleOpenLink = async () => {
     if (!linkDialogUrl) return
     try {
-      const { openUrl } = await import('@tauri-apps/plugin-opener')
       await openUrl(linkDialogUrl)
     } catch {
       window.open(linkDialogUrl, '_blank')
@@ -558,20 +598,18 @@ ${cleanHtml}
                 {copiedRich ? 'Copied' : isCopyingRich ? 'Copying...' : 'Copy'}
               </button>
               <button
-                onClick={handleExportHTML}
-                className="px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground shrink-0 cursor-pointer"
-                title="Export HTML"
+                ref={exportBtnRef}
+                onClick={toggleExportMenu}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
+                  exportMenuPos
+                    ? 'bg-primary/10 text-primary border-primary/20'
+                    : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
+                }`}
+                title="Export document"
               >
                 <FileDown size={12} />
-                Export HTML
-              </button>
-              <button
-                onClick={handleExportPDF}
-                className="px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground shrink-0 cursor-pointer"
-                title="Export PDF"
-              >
-                <Printer size={12} />
-                Export PDF
+                Export
+                <ChevronDown size={11} className={`transition-transform ${exportMenuPos ? 'rotate-180' : ''}`} />
               </button>
             </>
           )}
@@ -610,6 +648,34 @@ ${cleanHtml}
             className="prose dark:prose-invert cat:prose-invert max-w-none p-8 md:p-12 pb-40 markdown-body mx-auto"
             style={{ fontSize: `${fontSize + 2}px` }}
           />
+        </div>
+      )}
+      {exportMenuPos && (
+        <div
+          ref={exportMenuRef}
+          className="fixed z-[120] min-w-[172px] bg-popover text-popover-foreground border border-border rounded-lg shadow-xl py-1.5 animate-in fade-in zoom-in-95 duration-100 no-print"
+          style={{ top: exportMenuPos.top, left: exportMenuPos.left }}
+        >
+          <button
+            onClick={() => {
+              setExportMenuPos(null)
+              void handleExportHTML()
+            }}
+            className="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 cursor-pointer"
+          >
+            <FileCode size={13} />
+            Export as HTML
+          </button>
+          <button
+            onClick={() => {
+              setExportMenuPos(null)
+              handleExportPDF()
+            }}
+            className="w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2 cursor-pointer"
+          >
+            <Printer size={13} />
+            Export as PDF
+          </button>
         </div>
       )}
       {linkDialogUrl && (

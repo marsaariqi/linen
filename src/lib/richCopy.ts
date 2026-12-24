@@ -1,3 +1,8 @@
+import { serializeGfmTable } from './gfmTable'
+import type { TableAlignment } from './gfmTable'
+
+export type CopyTableStyle = 'html' | 'markdown-codeblock'
+
 const HLJS_LIGHT_COLORS: Record<string, { color: string; fontStyle?: string }> = {
   'hljs-comment': { color: '#6a737d', fontStyle: 'italic' },
   'hljs-quote': { color: '#6a737d', fontStyle: 'italic' },
@@ -150,15 +155,52 @@ export interface PreparedRichCopy {
   plainText: string
 }
 
+function readCellAlignment(cell: Element): TableAlignment {
+  const inlineAlign = (cell as HTMLElement).style?.textAlign?.toLowerCase()
+  const attrAlign = cell.getAttribute('align')?.toLowerCase()
+  const raw = inlineAlign || attrAlign || ''
+  if (raw === 'left' || raw === 'center' || raw === 'right') return raw
+  return null
+}
+
+function readCellText(cell: Element): string {
+  const clone = cell.cloneNode(true) as HTMLElement
+  clone.querySelectorAll('br').forEach(br => br.replaceWith('\n'))
+  return (clone.textContent || '').replace(/\u00a0/g, ' ').trim()
+}
+
+/**
+ * Converts a rendered HTML <table> into a clean, column-aligned GFM Markdown table string.
+ */
+export function htmlTableToGfmMarkdown(tableEl: HTMLTableElement): string {
+  const headRows = Array.from(tableEl.querySelectorAll('thead tr'))
+  const bodyRows = Array.from(tableEl.querySelectorAll('tbody tr'))
+  const allRows = headRows.length > 0 || bodyRows.length > 0
+    ? [...headRows, ...bodyRows]
+    : Array.from(tableEl.querySelectorAll('tr'))
+
+  if (allRows.length === 0) return ''
+
+  const firstRowCells = Array.from(allRows[0].querySelectorAll('th, td'))
+  const headers = firstRowCells.map(readCellText)
+  const alignments = firstRowCells.map(readCellAlignment)
+  const rows = allRows.slice(1).map(tr =>
+    Array.from(tr.querySelectorAll('th, td')).map(readCellText)
+  )
+
+  return serializeGfmTable({ headers, alignments, rows })
+}
+
 /**
  * Clones a rendered preview DOM node and prepares self-contained, light-theme
  * inline-styled HTML suitable for pasting into Feishu, Lark, Notion, or Docs.
  */
 export async function prepareRichHtmlForClipboard(
   sourceEl: HTMLElement,
-  options?: { rasterizeDiagrams?: boolean }
+  options?: { rasterizeDiagrams?: boolean; tableStyle?: CopyTableStyle }
 ): Promise<PreparedRichCopy> {
   const rasterize = options?.rasterizeDiagrams ?? true
+  const tableStyle = options?.tableStyle ?? 'html'
   const clone = sourceEl.cloneNode(true) as HTMLElement
 
   // Strip KaTeX accessibility duplicates and Linen interactive UI chrome (copy buttons, etc.)
@@ -168,6 +210,27 @@ export async function prepareRichHtmlForClipboard(
   clone.querySelectorAll('span.find-match-highlight').forEach(el => {
     el.replaceWith(document.createTextNode(el.textContent || ''))
   })
+
+  // Build clean plainText clone where tables always become aligned GFM Markdown
+  const plainClone = clone.cloneNode(true) as HTMLElement
+  plainClone.querySelectorAll('table').forEach((tbl) => {
+    const gfm = htmlTableToGfmMarkdown(tbl as HTMLTableElement)
+    const pre = document.createElement('pre')
+    pre.textContent = `\n${gfm}\n`
+    tbl.replaceWith(pre)
+  })
+
+  // Optional mode: replace HTML tables with GFM Markdown code blocks (ideal for Feishu/Slack/Chat)
+  if (tableStyle === 'markdown-codeblock') {
+    clone.querySelectorAll('table').forEach((tbl) => {
+      const gfm = htmlTableToGfmMarkdown(tbl as HTMLTableElement)
+      const pre = document.createElement('pre')
+      const code = document.createElement('code')
+      code.textContent = gfm
+      pre.appendChild(code)
+      tbl.replaceWith(pre)
+    })
+  }
 
   // Rasterize Pele/Mermaid SVG diagrams into crisp PNG images for Feishu compatibility
   const diagramContainers = Array.from(clone.querySelectorAll('.pele-diagram, .mermaid'))
@@ -234,7 +297,7 @@ export async function prepareRichHtmlForClipboard(
     .replace(/var\(--primary\)/g, '#0969da')
 
   const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.65;color:#1f2328;background-color:#ffffff;">${innerHtml}</div>`
-  const plainText = (clone.innerText || clone.textContent || '').trim()
+  const plainText = (plainClone.innerText || plainClone.textContent || '').trim()
 
   return { html, plainText }
 }
@@ -242,8 +305,14 @@ export async function prepareRichHtmlForClipboard(
 /**
  * Copies rich HTML + plain text from a rendered Preview element to the system clipboard.
  */
-export async function copyRichElementToClipboard(sourceEl: HTMLElement): Promise<boolean> {
-  const { html, plainText } = await prepareRichHtmlForClipboard(sourceEl, { rasterizeDiagrams: true })
+export async function copyRichElementToClipboard(
+  sourceEl: HTMLElement,
+  options?: { tableStyle?: CopyTableStyle }
+): Promise<boolean> {
+  const { html, plainText } = await prepareRichHtmlForClipboard(sourceEl, {
+    rasterizeDiagrams: true,
+    tableStyle: options?.tableStyle ?? 'html',
+  })
 
   // Strategy 1: Modern Async Clipboard API with HTML + Plain Text
   if (typeof navigator !== 'undefined' && navigator.clipboard && typeof ClipboardItem !== 'undefined') {

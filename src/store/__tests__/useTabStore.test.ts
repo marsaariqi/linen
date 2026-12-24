@@ -58,7 +58,7 @@ describe('useTabStore safety & state management', () => {
         theme: 'system',
         viewMode: 'split',
         sourceWrap: false,
-        editorLivePreview: false,
+        copyTableStyle: 'html',
         syncScroll: true,
         showWelcome: false,
         fontSize: 14,

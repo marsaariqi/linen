@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useTabStore } from '../store/useTabStore'
 import type { AppSettings } from '../store/useTabStore'
+import { appDataDir, join } from '@tauri-apps/api/path'
+import { exists } from '@tauri-apps/plugin-fs'
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { X, RefreshCw, FolderOpen, ExternalLink } from 'lucide-react'
 
 interface Props {
@@ -37,7 +40,6 @@ export default function SettingsPanel({ onClose }: Props) {
 
   const handleOpenRelease = async () => {
     try {
-      const { openUrl } = await import('@tauri-apps/plugin-opener')
       await openUrl(updateUrl)
     } catch {
       window.open(updateUrl, '_blank')
@@ -46,9 +48,6 @@ export default function SettingsPanel({ onClose }: Props) {
 
   const handleOpenAppFolder = async () => {
     try {
-      const { appDataDir, join } = await import('@tauri-apps/api/path')
-      const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
-      const { exists } = await import('@tauri-apps/plugin-fs')
       const dir = await appDataDir()
       const sessionPath = await join(dir, 'session.json')
       if (await exists(sessionPath)) {
@@ -130,6 +129,21 @@ export default function SettingsPanel({ onClose }: Props) {
                   <div className={`absolute top-[2px] left-[2px] bg-background border border-border w-5 h-5 rounded-full transition-transform ${settings.sourceWrap ? 'translate-x-5' : ''}`}></div>
                 </div>
               </label>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div className="pr-4">
+                <div className="font-medium text-sm">Preview Copy Table Format</div>
+                <div className="text-xs text-muted-foreground mt-0.5">Choose how tables are formatted when copying from Preview</div>
+              </div>
+              <select
+                value={settings.copyTableStyle}
+                onChange={(e) => updateSettings({ copyTableStyle: e.target.value as AppSettings['copyTableStyle'] })}
+                className="appearance-none bg-background text-foreground border border-border rounded-md pl-3 pr-8 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 cursor-pointer settings-select shrink-0"
+              >
+                <option value="html">Rich HTML Table</option>
+                <option value="markdown-codeblock">Markdown Code Block</option>
+              </select>
             </div>
           </div>
 

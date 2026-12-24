@@ -23,7 +23,7 @@ export interface AppSettings {
   theme: 'light' | 'dark' | 'system' | 'cat'
   viewMode: 'source' | 'split' | 'preview'
   sourceWrap: boolean
-  editorLivePreview: boolean
+  copyTableStyle: 'html' | 'markdown-codeblock'
   syncScroll: boolean
   showWelcome: boolean
   fontSize: number
@@ -62,7 +62,7 @@ const defaultSettings: AppSettings = {
   theme: 'system',
   viewMode: 'split',
   sourceWrap: false,
-  editorLivePreview: false,
+  copyTableStyle: 'html',
   syncScroll: true,
   showWelcome: true,
   fontSize: DEFAULT_FONT_SIZE,
@@ -566,6 +566,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
         }
         delete (settings as unknown as Record<string, unknown>).splitView
         delete (settings as unknown as Record<string, unknown>).checkForUpdates
+        delete (settings as unknown as Record<string, unknown>).editorLivePreview
 
         const tabs = settings.restoreLastSession && session.openTabs?.length
           ? session.openTabs

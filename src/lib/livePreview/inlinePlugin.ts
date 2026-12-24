@@ -260,7 +260,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
                   class: 'cm-lp-link',
                   attributes: {
                     'data-href': url,
-                    title: `${url} (Click to open)`,
+                    title: `${url} (Ctrl+Click to open)`,
                   },
                 }).range(openBracket.to, closeBracket.from)
               )
@@ -352,14 +352,11 @@ export const livePreviewInlinePlugin = ViewPlugin.fromClass(
         if (!linkEl) return false
         const href = linkEl.getAttribute('data-href')
         if (!href) return false
-        if ((href.startsWith('http://') || href.startsWith('https://')) && (event.ctrlKey || event.metaKey || event.detail === 1)) {
-          // Only open external link if user holds Ctrl/Cmd OR clicks a collapsed link cleanly
-          if (event.ctrlKey || event.metaKey) {
-            event.preventDefault()
-            const callbacks = view.state.facet(livePreviewCallbacksFacet)
-            callbacks.onOpenExternalLink?.(href)
-            return true
-          }
+        if ((href.startsWith('http://') || href.startsWith('https://')) && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault()
+          const callbacks = view.state.facet(livePreviewCallbacksFacet)
+          callbacks.onOpenExternalLink?.(href)
+          return true
         }
         return false
       },

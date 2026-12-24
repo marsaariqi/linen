@@ -357,11 +357,6 @@
   caret-color: hsl(var(--primary));
 }
 
-.cm-live-preview-inline .cm-content {
-  max-width: none;
-  padding: 1.25rem 1.75rem 8rem !important;
-}
-
 .cm-live-preview .cm-line {
   padding: 2px 0;
 }
@@ -752,9 +747,7 @@
   #preview-panel,
   #preview-pane-root,
   #preview-scroll-container,
-  .ProseMirror,
-  .tiptap-editor,
-  .wysiwyg-container {
+  .cm-live-preview-host {
     display: block !important;
     position: static !important;
     overflow: visible !important;
@@ -828,7 +821,7 @@
   }
 
   /* 6. Pele Diagrams - Pure CSS variable print colors, zero JS re-render */
-  .pele-diagram, .pele-diagram svg, .mermaid, .mermaid svg {
+  .pele-diagram, .pele-diagram svg {
     background: white !important;
     color: black !important;
     border-color: #dddddd !important;

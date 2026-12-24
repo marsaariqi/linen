@@ -31,13 +31,11 @@ declare global {
 
   interface Window {
     isExternalScrollSync?: boolean
-    find(text: string, caseSensitive?: boolean, backwards?: boolean, wrapAround?: boolean, wholeWord?: boolean, searchInFrames?: boolean, showDialog?: boolean): boolean
   }
 
   interface WindowEventMap {
     'scroll-to-heading': CustomEvent<HeadingScrollDetail>
     'sync-scroll': CustomEvent<SyncScrollDetail>
-    'request-scroll-sync': CustomEvent<undefined>
     'find-navigate': CustomEvent<FindNavigateDetail>
     'find-highlights': CustomEvent<FindHighlightsDetail>
     'find-clear': CustomEvent<undefined>

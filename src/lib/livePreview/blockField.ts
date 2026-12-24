@@ -110,13 +110,26 @@ class TableWidget extends WidgetType {
         }
         return
       }
-      // Verify the range still holds this table text before dispatching
+      // Compute live document range via posAtDOM so edits stay accurate even if lines above changed
       const docLen = view.state.doc.length
-      const safeFrom = Math.min(rangeFrom, docLen)
-      const safeTo = Math.min(rangeTo, docLen)
+      let liveFrom = Math.min(rangeFrom, docLen)
+      try {
+        const domPos = view.posAtDOM(wrapper)
+        if (domPos >= 0 && domPos + currentRaw.length <= docLen) {
+          if (view.state.sliceDoc(domPos, domPos + currentRaw.length) === currentRaw) {
+            liveFrom = domPos
+          }
+        }
+      } catch {
+        // Fallback to captured rangeFrom
+      }
+      const liveTo = Math.min(liveFrom + currentRaw.length, docLen)
+      if (focusTarget) {
+        pendingTableFocus = { from: liveFrom, row: focusTarget.row, col: focusTarget.col }
+      }
       currentRaw = nextMd
       view.dispatch({
-        changes: { from: safeFrom, to: safeTo, insert: nextMd },
+        changes: { from: liveFrom, to: liveTo, insert: nextMd },
       })
     }
 

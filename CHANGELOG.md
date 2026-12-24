@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.3.0 (2026-12-24)
+
+### Major Overhaul & New Features
+
+- **CodeMirror 6 Live Preview (Replacing Tiptap)**:
+  - Replaced the Tiptap WYSIWYG stack with an Obsidian-style **CodeMirror 6 Live Preview** engine where raw Markdown is always the single source of truth — permanently eliminating table-to-HTML corruption, alignment loss, and round-trip drift.
+  - Added an **Interactive GFM Table Widget** directly inside Live Preview with inline cell editing, `Tab`/`Shift+Tab` cell navigation (auto-appending rows), `Shift+Enter` for `<br>`, `+ Row`/`− Row`/`+ Col`/`− Col`/Alignment toolbar, and instant `</> Raw` Markdown switching.
+  - Added inline rendering for headings, bold/italic/strikethrough/sub/sup/code, clickable links (`Ctrl+Click`), interactive task checkboxes, blockquotes, shaded code blocks, KaTeX math (`$...$` / `$$...$$`), horizontal rules, images, and live `pele` diagrams (including live preview beneath the fence while editing diagram source).
+  - Unlock Preview (`Ctrl+E`) into full Obsidian-style Live Edit with a Markdown-native formatting toolbar (`Ctrl+B` Bold, `Ctrl+I` Italic, `Ctrl+K` Link, 10×10 Table Grid Selector), while keeping Source strictly raw Markdown.
+- **Mermaid Engine Migrated to `obsidianmd/pele`**:
+  - Replaced `mermaid` with zero-dependency, synchronous `pele@1.13.0` — removing 123 packages and speeding up production builds ~17×.
+  - Full CSS-variable theming (`--pele-*`) across Light, Dark, Cat, and PDF print modes with instant theme switching and zero diagram re-render flicker.
+- **Copy Buttons (Raw Markdown & Feishu-Ready Rich Copy)**:
+  - Added **Copy** in the Source pane (raw Markdown) and **Copy** in the Preview pane (formatted rich HTML).
+  - Preview rich copy inlines light-theme semantic + syntax-highlighting styles, strips duplicate KaTeX MathML/UI chrome, and rasterizes `pele` diagrams to 2× PNGs so pasting into Feishu, Lark, Notion, or Docs preserves full formatting even from Dark or Cat mode.
+  - Added **Settings → Preview Copy Table Format** to switch between **Rich HTML Table** (default, for Docs/Notion) and **Markdown Code Block** (ideal for Feishu Messenger/chat) with zero extra clicks at copy time.
+  - Consolidated **Export HTML** and **Export PDF** into a single compact **Export** dropdown menu in the Preview toolbar.
+  - Added hover **Copy** buttons on every code block in Preview.
+- **Dynamic Tab Bar & Card-List Tab Overview**:
+  - Tabs now dynamically shrink from `220px` down to `104px` before overflowing horizontally, with scroll fade indicators and pinned `+` & **All Tabs** (`Ctrl+Shift+A`) controls outside the scroll strip.
+  - Added a searchable **Tab Overview** card grid displaying document titles, dirty indicators, 4-line plain-text excerpts, word/line counts, file paths, quick Save/Close actions, and arrow-key navigation.
+  - Added middle-click tab close, double-click empty strip to create a tab, drag-and-drop tab reordering, and smart right-click **Save / Save As...** options (`Save` + `Save As...` for saved files; `Save As...` only for untitled tabs).
+- **Workspace Sidebar, OS File Open & Asset Hygiene**:
+  - Upgraded the Sidebar with **Outline | Files** tabs: browse workspace folders lazily, open files on click, and jump to your 10 most recent files.
+  - Added **single-instance + CLI file opening** in the Rust backend so opening `.md`/`.markdown`/`.mdx`/`.txt` files from the OS focuses Linen and opens them as tabs.
+  - Added **external file change detection** on window focus with a non-blocking **Reload from Disk / Keep Mine** banner.
+  - Pasted screenshots now save to `<docDir>/assets/` (or `$APPDATA/temp-images/` for untitled tabs, auto-migrating on first save) and render via Tauri's `assetProtocol` instead of bloating Markdown and `session.json` with inline base64 strings.
+
+### Stability, Security & Fixes
+
+- **Data-Loss Prevention**: Unified dirty-tab confirmation across `Ctrl+W`, TabBar close buttons, context menus, and native window close (`onCloseRequested` flushes debounced session writes); fixed `Close Others`/`Close All` so cancelling a Save dialog never discards unsaved tabs; fixed drag-and-drop session persistence; added **Save As (`Ctrl+Shift+S`)**.
+- **Shortcuts & Zoom**: Moved Sidebar toggle to `Ctrl+\` (resolving the `Ctrl+B` Bold collision), added `Ctrl+H` for Find & Replace, removed hidden CodeMirror mount in Preview mode, persisted unified zoom (`fontSize`) across all panes (with clickable reset indicator in the status bar), added live OS system-theme reactivity, and synced dynamic native window titles (`• filename.md — Linen`).
+- **Outline & Find/Replace**: Made heading extraction fenced-code-block-aware with duplicate-heading occurrence tracking; fixed case-insensitive/whole-word highlighting and distinct active-match styling in Preview and CodeMirror.
+- **Security & Testing**: Added explicit CSP and `assetProtocol` configuration in `tauri.conf.json`, tightened `opener` URL scope to `http(s)://`, pruned unused dependencies and dead template assets, and introduced a **Vitest** unit test suite.
+
 ## v0.2.3 (2026-07-02)
 
 ### Improvements & Bug Fixes
