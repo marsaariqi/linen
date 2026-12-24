@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTabStore } from '../store/useTabStore'
 import {
   escapeHtml,
-  hasRawHtmlTags,
   renderMarkdownToSanitizedHtml,
   renderPeleDiagram,
 } from '../lib/markdown'
@@ -12,7 +11,7 @@ import {
 } from '../lib/richCopy'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 import { Lock, Unlock, FileDown, Printer, Link as LinkIcon, Unlink, Copy, Check } from 'lucide-react'
-import WysiwygPane from './WysiwygPane'
+import LivePreviewEditor from './LivePreviewEditor'
 import ExternalLinkDialog from './ExternalLinkDialog'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeTextFile } from '@tauri-apps/plugin-fs'
@@ -32,18 +31,16 @@ const PREVIEW_DEBOUNCE_MS = 120
 const COPY_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`
 const CHECK_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
 
-export default function PreviewPane({ content, tabId, fontSize }: Props) {
+export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }: Props) {
   const viewRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { updateTabContent, setPreviewEditMode, tabs, settings, updateSettings } = useTabStore()
   const [isEditable, setIsEditable] = useState(false)
   const [linkDialogUrl, setLinkDialogUrl] = useState<string | null>(null)
   const [exportSuccessPath, setExportSuccessPath] = useState<string | null>(null)
-  const [showHtmlWarning, setShowHtmlWarning] = useState(false)
   const [copiedRich, setCopiedRich] = useState(false)
   const [isCopyingRich, setIsCopyingRich] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const contentRef = useRef(content)
   const lastRenderContextRef = useRef<{ tabId: string; isEditable: boolean }>({
     tabId: '',
     isEditable: false,
@@ -52,12 +49,8 @@ export default function PreviewPane({ content, tabId, fontSize }: Props) {
   const currentTab = tabs.find(t => t.id === tabId)
   const defaultFileName = currentTab?.title ? currentTab.title.replace(/\.[^/.]+$/, '') : 'export'
 
-  const requestEditMode = useCallback(() => {
-    if (hasRawHtmlTags(contentRef.current)) {
-      setShowHtmlWarning(true)
-    } else {
-      setIsEditable(true)
-    }
+  const toggleEditMode = useCallback(() => {
+    setIsEditable(prev => !prev)
   }, [])
 
   const handleCopyFormatted = useCallback(async () => {
@@ -191,23 +184,15 @@ ${cleanHtml}
   }
 
   useEffect(() => {
-    contentRef.current = content
-  }, [content])
-
-  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault()
-        if (isEditable) {
-          setIsEditable(false)
-        } else {
-          requestEditMode()
-        }
+        toggleEditMode()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isEditable, requestEditMode])
+  }, [toggleEditMode])
 
   // Sync edit mode to store (for find bar replace button visibility)
   useEffect(() => {
@@ -408,11 +393,10 @@ ${cleanHtml}
     }
 
     const handleScrollToHeading = (e: Event) => {
+      if (isEditable) return
       const event = e as CustomEvent<HeadingScrollDetail>
       const { text, level, occurrence = 0 } = event.detail
-      const container = isEditable
-        ? document.querySelector('.ProseMirror')
-        : viewRef.current
+      const container = viewRef.current
       const scroller = scrollContainerRef.current
 
       if (container && scroller) {
@@ -499,9 +483,13 @@ ${cleanHtml}
     }
   }
 
-  const handleWysiwygChange = (md: string) => {
+  const handleLivePreviewChange = useCallback((md: string) => {
     updateTabContent(tabId, md)
-  }
+  }, [tabId, updateTabContent])
+
+  const handleRequestExternalLink = useCallback((url: string) => {
+    setLinkDialogUrl(url)
+  }, [])
 
   const handleOpenLink = async () => {
     if (!linkDialogUrl) return
@@ -520,7 +508,7 @@ ${cleanHtml}
         <div className="flex items-center gap-2 shrink-0">
           <div className={`w-2 h-2 rounded-full ${isEditable ? 'bg-green-500' : 'bg-muted-foreground/40'}`} />
           <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-            {isEditable ? 'Edit' : 'Preview'}
+            {isEditable ? 'Live Edit' : 'Preview'}
           </span>
         </div>
 
@@ -580,13 +568,13 @@ ${cleanHtml}
         <div className="flex items-center gap-2 shrink-0 ml-auto">
           <span className="text-[10px] text-muted-foreground/50 hidden sm:inline">Ctrl+E</span>
           <button
-            onClick={() => isEditable ? setIsEditable(false) : requestEditMode()}
+            onClick={toggleEditMode}
             className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
               isEditable
                 ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
                 : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
             }`}
-            title={isEditable ? 'Lock preview (Ctrl+E)' : 'Unlock to edit (Ctrl+E)'}
+            title={isEditable ? 'Lock preview (Ctrl+E)' : 'Unlock Live Preview editor (Ctrl+E)'}
           >
             {isEditable ? <Unlock size={12} /> : <Lock size={12} />}
             {isEditable ? 'Lock' : 'Edit'}
@@ -594,7 +582,14 @@ ${cleanHtml}
         </div>
       </div>
       {isEditable ? (
-        <WysiwygPane content={content} onContentChange={handleWysiwygChange} fontSize={fontSize} />
+        <LivePreviewEditor
+          content={content}
+          tabId={tabId}
+          resolvedTheme={resolvedTheme}
+          fontSize={fontSize}
+          onContentChange={handleLivePreviewChange}
+          onOpenExternalLink={handleRequestExternalLink}
+        />
       ) : (
         <div id="preview-scroll-container" className="h-full w-full overflow-y-auto flex-1" ref={scrollContainerRef} onScroll={onScroll}>
           <div
@@ -606,34 +601,6 @@ ${cleanHtml}
       )}
       {linkDialogUrl && (
         <ExternalLinkDialog url={linkDialogUrl} onConfirm={handleOpenLink} onCancel={() => setLinkDialogUrl(null)} />
-      )}
-      {showHtmlWarning && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4 animate-in fade-in duration-150" onClick={() => setShowHtmlWarning(false)}>
-          <div className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl w-full max-w-[420px] overflow-hidden animate-in zoom-in-95 duration-150" onClick={e => e.stopPropagation()}>
-            <div className="p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 bg-amber-500/10 rounded-full text-amber-500">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                </div>
-                <h3 className="text-lg font-semibold tracking-tight">HTML Content Detected</h3>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                This document contains raw HTML tags. Editing in WYSIWYG mode may alter or remove them. You can stay in source view or split view to safely preserve your HTML.
-              </p>
-            </div>
-            <div className="bg-muted/30 p-4 px-6 flex justify-end gap-3 border-t border-border">
-              <button onClick={() => setShowHtmlWarning(false)} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium hover:bg-muted rounded-lg transition-colors cursor-pointer">
-                Cancel
-              </button>
-              <button onClick={() => { setShowHtmlWarning(false) }} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium hover:bg-muted rounded-lg transition-colors cursor-pointer border border-border">
-                Stay in Source
-              </button>
-              <button onClick={() => { setShowHtmlWarning(false); setIsEditable(true) }} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-amber-500 text-white rounded-lg hover:opacity-90 transition-colors shadow-sm cursor-pointer">
-                Edit Anyway
-              </button>
-            </div>
-          </div>
-        </div>
       )}
       {exportSuccessPath && (
         <div className="export-success-modal fixed top-10 bottom-0 left-0 right-0 z-[200] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4 animate-in fade-in duration-150" onClick={() => setExportSuccessPath(null)}>

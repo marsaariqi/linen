@@ -7,10 +7,12 @@ import { EditorView, Decoration, keymap } from '@codemirror/view'
 import { StateEffect, StateField } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { githubLight } from '@uiw/codemirror-theme-github'
-import { Copy, Check, WrapText } from 'lucide-react'
+import { Copy, Check, WrapText, Sparkles } from 'lucide-react'
 import { useTabStore } from '../store/useTabStore'
 import type { TabData } from '../store/useTabStore'
 import { copyPlainTextToClipboard } from '../lib/richCopy'
+import { createLivePreviewExtensions, toggleInlineWrap } from '../lib/livePreview'
+import ExternalLinkDialog from './ExternalLinkDialog'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 
 interface Props {
@@ -51,11 +53,24 @@ const findHighlightField = StateField.define({
 })
 
 function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
-  const { updateTabContent, updateSettings } = useTabStore()
+  const { updateTabContent, updateSettings, settings } = useTabStore()
+  const editorLivePreview = settings.editorLivePreview
   const editorRef = useRef<ReactCodeMirrorRef>(null)
   const userTyping = useRef(false)
   const [copied, setCopied] = useState(false)
+  const [linkDialogUrl, setLinkDialogUrl] = useState<string | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleOpenExternalLink = useCallback(async () => {
+    if (!linkDialogUrl) return
+    try {
+      const { openUrl } = await import('@tauri-apps/plugin-opener')
+      await openUrl(linkDialogUrl)
+    } catch {
+      window.open(linkDialogUrl, '_blank')
+    }
+    setLinkDialogUrl(null)
+  }, [linkDialogUrl])
 
   const handleCopyMarkdown = useCallback(async () => {
     const ok = await copyPlainTextToClipboard(tab.content)
@@ -247,12 +262,22 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
 
   const extensions = useMemo(() => [
     markdown({ base: markdownLanguage, codeLanguages: languages }),
-    keymap.of(markdownKeymap),
+    keymap.of([
+      ...markdownKeymap,
+      { key: 'Mod-b', run: (view) => toggleInlineWrap(view, '**') },
+      { key: 'Mod-i', run: (view) => toggleInlineWrap(view, '*') },
+    ]),
     findHighlightField,
-    ...(sourceWrap ? [EditorView.lineWrapping] : []),
+    ...(editorLivePreview
+      ? createLivePreviewExtensions({
+          onOpenExternalLink: (url) => setLinkDialogUrl(url),
+        })
+      : sourceWrap
+        ? [EditorView.lineWrapping]
+        : []),
     EditorView.theme({
       '&': {
-        fontSize: `${fontSize}px`
+        fontSize: `${editorLivePreview ? fontSize + 1 : fontSize}px`
       }
     }),
     EditorView.updateListener.of((update) => {
@@ -280,31 +305,45 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
         window.dispatchEvent(new CustomEvent('sync-scroll', { detail: { source: 'editor', percentage } }))
       }
     }),
-  ], [sourceWrap, fontSize])
+  ], [sourceWrap, editorLivePreview, fontSize])
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       <div className="flex items-center justify-between gap-2 px-3 py-1 bg-muted/20 border-b border-border shrink-0 select-none no-print">
         <div className="flex items-center gap-2 shrink-0">
-          <div className="w-2 h-2 rounded-full bg-primary/50" />
+          <div className={`w-2 h-2 rounded-full ${editorLivePreview ? 'bg-green-500' : 'bg-primary/50'}`} />
           <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-            Source
+            {editorLivePreview ? 'Live' : 'Source'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
-            onClick={() => updateSettings({ sourceWrap: !sourceWrap })}
+            onClick={() => updateSettings({ editorLivePreview: !editorLivePreview })}
             className={`px-2 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
-              sourceWrap
+              editorLivePreview
                 ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
-                : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
+                : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
             }`}
-            title={sourceWrap ? 'Disable Word Wrap' : 'Enable Word Wrap'}
+            title={editorLivePreview ? 'Switch to raw Markdown source' : 'Enable inline Live Preview'}
           >
-            <WrapText size={12} />
-            Wrap
+            <Sparkles size={12} />
+            Live
           </button>
+          {!editorLivePreview && (
+            <button
+              onClick={() => updateSettings({ sourceWrap: !sourceWrap })}
+              className={`px-2 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
+                sourceWrap
+                  ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
+                  : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
+              }`}
+              title={sourceWrap ? 'Disable Word Wrap' : 'Enable Word Wrap'}
+            >
+              <WrapText size={12} />
+              Wrap
+            </button>
+          )}
           <button
             onClick={handleCopyMarkdown}
             className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
@@ -320,7 +359,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto editor-container">
+      <div className={`flex-1 overflow-auto editor-container ${editorLivePreview ? 'cm-live-preview-host' : ''}`}>
         <CodeMirror
           ref={editorRef}
           value={tab.content}
@@ -328,16 +367,24 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
           extensions={extensions}
           onChange={onChange}
           theme={resolvedTheme === 'dark' ? oneDark : githubLight}
-          className="h-full font-mono"
+          className={`h-full ${editorLivePreview ? 'cm-live-preview cm-live-preview-inline' : 'font-mono'}`}
           basicSetup={{
-            lineNumbers: true,
-            foldGutter: true,
-            highlightActiveLine: true,
+            lineNumbers: !editorLivePreview,
+            foldGutter: !editorLivePreview,
+            highlightActiveLine: !editorLivePreview,
             bracketMatching: true,
             searchKeymap: false,
           }}
         />
       </div>
+
+      {linkDialogUrl && (
+        <ExternalLinkDialog
+          url={linkDialogUrl}
+          onConfirm={handleOpenExternalLink}
+          onCancel={() => setLinkDialogUrl(null)}
+        />
+      )}
     </div>
   )
 }

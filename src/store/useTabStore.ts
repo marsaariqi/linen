@@ -20,6 +20,7 @@ export interface AppSettings {
   theme: 'light' | 'dark' | 'system' | 'cat'
   viewMode: 'source' | 'split' | 'preview'
   sourceWrap: boolean
+  editorLivePreview: boolean
   syncScroll: boolean
   showWelcome: boolean
   fontSize: number
@@ -55,6 +56,7 @@ const defaultSettings: AppSettings = {
   theme: 'system',
   viewMode: 'split',
   sourceWrap: false,
+  editorLivePreview: false,
   syncScroll: true,
   showWelcome: true,
   fontSize: DEFAULT_FONT_SIZE,
