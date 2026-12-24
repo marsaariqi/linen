@@ -26,6 +26,10 @@ interface FindHighlightsDetail {
   matchWholeWord: boolean
 }
 
+interface CopyFormattedDetail {
+  handled: boolean
+}
+
 declare global {
   const __APP_VERSION__: string
 
@@ -39,7 +43,8 @@ declare global {
     'find-navigate': CustomEvent<FindNavigateDetail>
     'find-highlights': CustomEvent<FindHighlightsDetail>
     'find-clear': CustomEvent<undefined>
+    'copy-formatted-preview': CustomEvent<CopyFormattedDetail>
   }
 }
 
-export type { HeadingScrollDetail, SyncScrollDetail, FindNavigateDetail, FindHighlightsDetail }
+export type { HeadingScrollDetail, SyncScrollDetail, FindNavigateDetail, FindHighlightsDetail, CopyFormattedDetail }

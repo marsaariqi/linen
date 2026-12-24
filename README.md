@@ -27,8 +27,8 @@ Linen
 ## Features
 
 - **Dynamic Multi-Tab Workflow**:
-  - Tabs shrink dynamically from `220px` down to `104px` before overflowing horizontally, with middle-click close, drag-to-reorder, double-click new tab, and smart right-click **Save / Save As...**.
-  - Searchable **All Tabs** card-list overview (`Ctrl+Shift+A`) showing document excerpts, word/line counts, file paths, and quick Save/Close actions.
+  - Tabs shrink dynamically from `220px` down to `104px` before overflowing horizontally, with pointer-driven drag-to-reorder (floating ghost preview + edge auto-scroll), smart auto-titles and inline rename for unsaved tabs, tab pinning (with bulk-close protection and close confirmation), tab duplication, middle-click close, **Reopen Closed (`Ctrl+Shift+T`)**, and smart right-click **Save / Save As...**.
+  - Searchable **All Tabs** card-list overview (`Ctrl+Shift+A`) showing document titles, pinned state, excerpts, word/line counts, file paths, and quick Pin/Save/Close actions.
 - **Three View Modes**: **Source** (strictly raw Markdown), **Split** (Source + Preview with Sync Scroll), and **Preview** (full-width reader; press `Ctrl+E` to unlock full-width **Live Edit**).
 - **Obsidian-Style CodeMirror 6 Live Preview**:
   - Raw Markdown stays the single source of truth — zero round-trip corruption or raw HTML table leaks.
@@ -38,8 +38,8 @@ Linen
 - **Fast, Themeable Mermaid Diagrams (`pele`)**: Sub-millisecond synchronous SVG rendering styled via CSS variables across every theme and PDF print with zero re-render flicker.
 - **Copy Buttons (Raw & Feishu-Ready Rich Copy)**:
   - **Source Copy**: one-click raw Markdown copy.
-  - **Preview Copy**: copies light-theme inline-styled HTML with syntax highlighting and 2× PNG-rasterized diagrams for Feishu, Lark, Notion, and Docs — plus a **Preview Copy Table Format** setting (`Rich HTML Table` vs `Markdown Code Block` for chat apps like Feishu Messenger).
-  - Hover **Copy** buttons on every code block in Preview.
+  - **Preview Copy (`Ctrl+Shift+C` globally)**: copies light-theme inline-styled HTML with syntax highlighting and 2× PNG-rasterized diagrams for Feishu, Lark, Notion, and Docs — plus a **Preview Copy Table Format** setting (`Rich HTML Table` vs `Markdown Code Block` for chat apps like Feishu Messenger).
+  - Clean inline code pills, interactive GFM task checkboxes, language badges, and hover **Copy** buttons on every code block in Preview.
 - **Workspace Sidebar (`Ctrl+\`)**: Segmented **Outline** (code-block-aware headings) and **Files** (lazy workspace folder tree + 10 recent files).
 - **13 Curated Themes + Follow System**: Visual swatch picker in Settings featuring Light, Catppuccin Latte, Solarized Light, Everforest Light, Dark, Cat, Tokyo Night, Catppuccin Mocha, Vesper, Nord, Everforest Dark, Gruvbox Material, and Dracula — with theme-harmonized accent and success tokens.
 - **Clean Asset & File Handling**:
@@ -77,8 +77,8 @@ See [RELEASE.md](./RELEASE.md) for the release process, CI/CD workflow, and upda
 | -------------------- | -------------------------------------------------------------------------------------------- |
 | `src/`               | React frontend (`App.tsx`, `index.css`, `themes.css`, `Welcome.md`)                          |
 | `src/components/`    | UI components (`EditorPane`, `PreviewPane`, `LivePreviewEditor`, `TabBar`, `TabOverviewModal`, `Sidebar`, `FindReplaceBar`, `SettingsPanel`, etc.) |
-| `src/store/`         | Zustand state management (`useTabStore.ts`)                                                  |
-| `src/lib/`           | Core engines (`markdown.ts`, `gfmTable.ts`, `richCopy.ts`, `imageAssets.ts`, `themes.ts`, `livePreview/`, `storage.ts`) |
+| `src/store/`         | Zustand state management (`useTabStore.ts`, `useUpdateStore.ts`)                             |
+| `src/lib/`           | Core engines (`markdown.ts`, `gfmTable.ts`, `richCopy.ts`, `tabTitle.ts`, `editorStats.ts`, `imageAssets.ts`, `themes.ts`, `livePreview/`, `storage.ts`) |
 | `src-tauri/`         | Rust backend (Tauri 2.0, single-instance, CLI open, capabilities, CSP)                       |
 | `.github/workflows/` | CI/CD (cross-platform release builds on `v*` tag push)                                       |
 

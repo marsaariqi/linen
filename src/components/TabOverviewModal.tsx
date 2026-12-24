@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTabStore } from '../store/useTabStore'
 import { extractPlainTextExcerpt } from '../lib/markdown'
-import { FileText, Search, X, Save, Plus, LayoutGrid } from 'lucide-react'
+import { getTabDisplayTitle } from '../lib/tabTitle'
+import { FileText, Search, X, Save, Plus, LayoutGrid, Pin } from 'lucide-react'
 import { cn } from '../lib/utils'
 
 interface Props {
@@ -23,7 +24,7 @@ function formatCompactPath(filePath: string | null): string {
 }
 
 export default function TabOverviewModal({ onClose }: Props) {
-  const { tabs, setActiveTab, requestCloseTab, saveTab, addTab } = useTabStore()
+  const { tabs, setActiveTab, requestCloseTab, saveTab, addTab, togglePinTab } = useTabStore()
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(() => {
     const activeIdx = tabs.findIndex(t => t.isActive)
@@ -34,16 +35,18 @@ export default function TabOverviewModal({ onClose }: Props) {
 
   const enrichedTabs = useMemo(() => {
     return tabs.map((tab) => {
+      const displayTitle = getTabDisplayTitle(tab)
       const excerpt = extractPlainTextExcerpt(tab.content, 4, 220)
       const counts = getWordAndLineCounts(tab.content)
-      return { tab, excerpt, counts }
+      return { tab, displayTitle, excerpt, counts }
     })
   }, [tabs])
 
   const filteredTabs = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return enrichedTabs
-    return enrichedTabs.filter(({ tab, excerpt }) =>
+    return enrichedTabs.filter(({ tab, displayTitle, excerpt }) =>
+      displayTitle.toLowerCase().includes(q) ||
       tab.title.toLowerCase().includes(q) ||
       (tab.filePath?.toLowerCase().includes(q) ?? false) ||
       excerpt.toLowerCase().includes(q) ||
@@ -204,7 +207,7 @@ export default function TabOverviewModal({ onClose }: Props) {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {filteredTabs.map(({ tab, excerpt, counts }, idx) => {
+              {filteredTabs.map(({ tab, displayTitle, excerpt, counts }, idx) => {
                 const isSelected = idx === safeSelectedIndex
                 return (
                   <div
@@ -222,12 +225,16 @@ export default function TabOverviewModal({ onClose }: Props) {
                   >
                     {/* Card Header */}
                     <div className="flex items-center gap-2 mb-2.5 min-w-0">
-                      <FileText
-                        size={14}
-                        className={cn('shrink-0', tab.isActive ? 'text-primary' : 'text-muted-foreground/70')}
-                      />
-                      <span className="text-[13px] font-semibold text-foreground truncate flex-1" title={tab.title}>
-                        {tab.title}
+                      {tab.pinned ? (
+                        <Pin size={13} className="shrink-0 text-primary" />
+                      ) : (
+                        <FileText
+                          size={14}
+                          className={cn('shrink-0', tab.isActive ? 'text-primary' : 'text-muted-foreground/70')}
+                        />
+                      )}
+                      <span className="text-[13px] font-semibold text-foreground truncate flex-1" title={displayTitle}>
+                        {displayTitle}
                       </span>
                       {tab.isDirty === 1 && (
                         <span
@@ -241,6 +248,19 @@ export default function TabOverviewModal({ onClose }: Props) {
                         </span>
                       )}
                       <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            togglePinTab(tab.id)
+                          }}
+                          className={cn(
+                            'p-1 rounded-md hover:bg-muted transition-colors cursor-pointer',
+                            tab.pinned ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+                          )}
+                          title={tab.pinned ? 'Unpin Tab' : 'Pin Tab'}
+                        >
+                          <Pin size={12} />
+                        </button>
                         {tab.isDirty === 1 && (
                           <button
                             onClick={(e) => {

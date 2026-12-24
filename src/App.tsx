@@ -5,7 +5,10 @@ import {
   isSupportedDocumentPath,
   DEFAULT_FONT_SIZE,
 } from "./store/useTabStore";
+import { useUpdateStore } from "./store/useUpdateStore";
 import { resolveTheme } from "./lib/themes";
+import { getTabDisplayTitle } from "./lib/tabTitle";
+import { copyMarkdownFormattedToClipboard } from "./lib/richCopy";
 import TabBar from "./components/TabBar";
 import EditorPane from "./components/EditorPane";
 import PreviewPane from "./components/PreviewPane";
@@ -56,9 +59,22 @@ function App() {
     window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
 
+  const updateStatus = useUpdateStore((s) => s.status);
+  const availableUpdateVersion = useUpdateStore((s) => s.availableVersion);
+  const hasAvailableUpdate = updateStatus === "available" && Boolean(availableUpdateVersion);
+
   useEffect(() => {
     loadInitialSession();
   }, [loadInitialSession]);
+
+  // Silent background update check once after startup
+  useEffect(() => {
+    if (!isLoaded) return;
+    const timer = setTimeout(() => {
+      void useUpdateStore.getState().checkForUpdate({ silent: true });
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [isLoaded]);
 
   // Live OS color-scheme reactivity
   useEffect(() => {
@@ -128,13 +144,13 @@ function App() {
 
   const activeTab = tabs.find((t) => t.isActive);
   const activeTabId = activeTab?.id;
-  const activeTabTitle = activeTab?.title;
+  const activeTabDisplayTitle = activeTab ? getTabDisplayTitle(activeTab) : undefined;
   const activeTabDirty = activeTab?.isDirty;
 
   // Dynamic native window title
   useEffect(() => {
-    const title = activeTabTitle
-      ? `${activeTabDirty === 1 ? "• " : ""}${activeTabTitle} — Linen`
+    const title = activeTabDisplayTitle
+      ? `${activeTabDirty === 1 ? "• " : ""}${activeTabDisplayTitle} — Linen`
       : "Linen";
     document.title = title;
     import("@tauri-apps/api/window")
@@ -142,7 +158,7 @@ function App() {
         getCurrentWindow().setTitle(title).catch(() => {});
       })
       .catch(() => {});
-  }, [activeTabTitle, activeTabDirty]);
+  }, [activeTabDisplayTitle, activeTabDirty]);
 
   useEffect(() => {
     requestAnimationFrame(() => setFindBarMode(null));
@@ -223,6 +239,31 @@ function App() {
       if (e.shiftKey && key === "a") {
         e.preventDefault();
         setShowTabOverview((prev) => !prev);
+        return;
+      }
+
+      if (e.shiftKey && key === "t") {
+        e.preventDefault();
+        store.reopenClosedTab();
+        return;
+      }
+
+      if (e.shiftKey && key === "c") {
+        const current = store.tabs.find((t) => t.isActive);
+        if (!current) return;
+        e.preventDefault();
+        const detail = { handled: false };
+        window.dispatchEvent(new CustomEvent("copy-formatted-preview", { detail }));
+        if (!detail.handled) {
+          void copyMarkdownFormattedToClipboard(current.content, {
+            tableStyle: store.settings.copyTableStyle,
+            filePath: current.filePath,
+          }).then((ok) => {
+            if (ok) {
+              useTabStore.getState().showStatusNotice("Copied formatted");
+            }
+          });
+        }
         return;
       }
 
@@ -434,10 +475,20 @@ function App() {
 
               <button
                 onClick={() => setShowSettings(true)}
-                className="p-1.5 hover:bg-accent text-muted-foreground hover:text-accent-foreground transition-colors rounded no-print"
-                title="Settings"
+                className="relative p-1.5 hover:bg-accent text-muted-foreground hover:text-accent-foreground transition-colors rounded no-print cursor-pointer"
+                title={
+                  hasAvailableUpdate
+                    ? `Settings • Update v${availableUpdateVersion} available`
+                    : "Settings"
+                }
               >
                 <Settings size={18} />
+                {hasAvailableUpdate && (
+                  <span
+                    className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-background"
+                    aria-label={`Update v${availableUpdateVersion} available`}
+                  />
+                )}
               </button>
             </div>
           </div>
@@ -456,7 +507,7 @@ function App() {
               <div className="flex items-center gap-2 min-w-0">
                 <RefreshCw size={13} className="text-amber-500 shrink-0" />
                 <span className="truncate">
-                  <strong>{activeTab.title}</strong> was modified on disk outside Linen.
+                  <strong>{activeTabDisplayTitle}</strong> was modified on disk outside Linen.
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">

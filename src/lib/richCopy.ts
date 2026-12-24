@@ -1,5 +1,7 @@
 import { serializeGfmTable } from './gfmTable'
 import type { TableAlignment } from './gfmTable'
+import { renderMarkdownToSanitizedHtml, renderPeleDiagram } from './markdown'
+import { resolveMarkdownImageSrc } from './imageAssets'
 
 export type CopyTableStyle = 'html' | 'markdown-codeblock'
 
@@ -352,6 +354,45 @@ export async function copyRichElementToClipboard(
   } catch {
     return false
   }
+}
+
+/**
+ * Renders raw Markdown offscreen (including Pele diagrams and local images)
+ * and copies it as rich HTML + plain text. Used by Ctrl+Shift+C when the
+ * rendered Preview pane isn't currently mounted (e.g. Source-only or Live Edit).
+ */
+export async function copyMarkdownFormattedToClipboard(
+  markdown: string,
+  options?: { tableStyle?: CopyTableStyle; filePath?: string | null }
+): Promise<boolean> {
+  if (typeof document === 'undefined') return false
+  const container = document.createElement('div')
+  container.innerHTML = await renderMarkdownToSanitizedHtml(markdown)
+
+  container.querySelectorAll('img').forEach((img) => {
+    const rawSrc = img.getAttribute('src')
+    if (!rawSrc) return
+    const resolved = resolveMarkdownImageSrc(rawSrc, options?.filePath ?? null)
+    if (resolved !== rawSrc) {
+      img.setAttribute('src', resolved)
+    }
+  })
+
+  container.querySelectorAll('code.language-mermaid').forEach((el, idx) => {
+    const parent = el.parentElement
+    if (!parent || parent.tagName !== 'PRE') return
+    const res = renderPeleDiagram(el.textContent || '', `pele-copy-${idx}`)
+    if (res.ok) {
+      const wrapper = document.createElement('div')
+      wrapper.className = 'pele-diagram'
+      wrapper.innerHTML = res.svg
+      parent.replaceWith(wrapper)
+    }
+  })
+
+  return copyRichElementToClipboard(container, {
+    tableStyle: options?.tableStyle ?? 'html',
+  })
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   extractPlainTextExcerpt,
   renderMarkdownToSanitizedHtml,
   renderPeleDiagram,
+  toggleMarkdownTaskCheckbox,
 } from '../markdown'
 
 describe('markdown utilities', () => {
@@ -72,5 +73,38 @@ describe('markdown utilities', () => {
     expect(excerpt).not.toContain('data:image/png')
     expect(excerpt).toContain('Fast Mermaid rendering')
     expect(excerpt).toContain('Clean excerpt text')
+  })
+
+  it('toggleMarkdownTaskCheckbox toggles exact task indices while skipping fenced code blocks', () => {
+    const md = [
+      '- [ ] First task',
+      '```markdown',
+      '- [ ] Fake checkbox inside code fence',
+      '```',
+      '  - [X] Nested done task',
+      '> - [ ] Quoted task',
+      '1. [ ] Ordered task',
+    ].join('\n')
+
+    const step1 = toggleMarkdownTaskCheckbox(md, 0, true)
+    expect(step1).toContain('- [x] First task')
+    expect(step1).toContain('- [ ] Fake checkbox inside code fence')
+
+    const step2 = toggleMarkdownTaskCheckbox(step1, 1, false)
+    expect(step2).toContain('  - [ ] Nested done task')
+
+    const step3 = toggleMarkdownTaskCheckbox(step2, 2, true)
+    expect(step3).toContain('> - [x] Quoted task')
+
+    const step4 = toggleMarkdownTaskCheckbox(step3, 3, true)
+    expect(step4).toContain('1. [x] Ordered task')
+
+    // Out-of-bounds returns unchanged
+    expect(toggleMarkdownTaskCheckbox(step4, 99, true)).toBe(step4)
+  })
+
+  it('toggleMarkdownTaskCheckbox preserves CRLF line endings', () => {
+    const md = '- [ ] One\r\n- [x] Two'
+    expect(toggleMarkdownTaskCheckbox(md, 0, true)).toBe('- [x] One\r\n- [x] Two')
   })
 })

@@ -1,14 +1,29 @@
-import { AlertCircle } from 'lucide-react'
+import { useEffect } from 'react'
+import { AlertCircle, Pin } from 'lucide-react'
 import { useTabStore } from '../store/useTabStore'
+import { getTabDisplayTitle } from '../lib/tabTitle'
 
 export default function ConfirmCloseDialog() {
-  const { pendingClose, tabs, cancelPendingClose, discardPendingClose, savePendingClose } = useTabStore()
+  const { pendingClose, tabs, cancelPendingClose, discardPendingClose, savePendingClose, togglePinTab } = useTabStore()
+
+  useEffect(() => {
+    if (!pendingClose) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        cancelPendingClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [pendingClose, cancelPendingClose])
 
   if (!pendingClose) return null
 
   const dirtyCount = tabs.filter(t => {
     if (pendingClose.type === 'single') return t.id === pendingClose.id && t.isDirty === 1
-    if (pendingClose.type === 'others') return t.id !== pendingClose.id && t.isDirty === 1
+    if (pendingClose.type === 'others') return t.id !== pendingClose.id && !t.pinned && t.isDirty === 1
+    if (pendingClose.type === 'all') return !t.pinned && t.isDirty === 1
     return t.isDirty === 1
   }).length
 
@@ -16,13 +31,32 @@ export default function ConfirmCloseDialog() {
     ? tabs.find(t => t.id === pendingClose.id)
     : undefined
 
-  const title = pendingClose.type === 'window'
-    ? 'Unsaved Changes Before Exit'
-    : 'Unsaved Changes'
+  const targetTitle = targetTab ? getTabDisplayTitle(targetTab) : ''
+  const isPinnedOnly = Boolean(targetTab?.pinned && targetTab.isDirty === 0)
+  const isPinnedAndDirty = Boolean(targetTab?.pinned && targetTab.isDirty === 1)
 
-  const description = targetTab
-    ? `"${targetTab.title}" has unsaved changes. If you close it now, your changes will be permanently lost.`
-    : `You have unsaved changes in ${dirtyCount} ${dirtyCount === 1 ? 'document' : 'documents'}. If you close now, these changes will be permanently lost.`
+  const title = isPinnedOnly
+    ? 'Pinned Tab'
+    : isPinnedAndDirty
+      ? 'Pinned Tab with Unsaved Changes'
+      : pendingClose.type === 'window'
+        ? 'Unsaved Changes Before Exit'
+        : 'Unsaved Changes'
+
+  const description = isPinnedOnly
+    ? `"${targetTitle}" is pinned. Are you sure you want to close it?`
+    : isPinnedAndDirty
+      ? `"${targetTitle}" is pinned and has unsaved changes. If you close it now, your changes will be permanently lost.`
+      : targetTab
+        ? `"${targetTitle}" has unsaved changes. If you close it now, your changes will be permanently lost.`
+        : `You have unsaved changes in ${dirtyCount} ${dirtyCount === 1 ? 'document' : 'documents'}. If you close now, these changes will be permanently lost.`
+
+  const handleUnpin = () => {
+    if (targetTab) {
+      togglePinTab(targetTab.id)
+    }
+    cancelPendingClose()
+  }
 
   return (
     <div
@@ -35,8 +69,8 @@ export default function ConfirmCloseDialog() {
       >
         <div className="p-6">
           <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 bg-destructive/10 rounded-full text-destructive">
-              <AlertCircle size={24} />
+            <div className={isPinnedOnly ? 'p-2 bg-primary/12 rounded-full text-primary' : 'p-2 bg-destructive/10 rounded-full text-destructive'}>
+              {isPinnedOnly ? <Pin size={22} /> : <AlertCircle size={24} />}
             </div>
             <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
           </div>
@@ -51,18 +85,37 @@ export default function ConfirmCloseDialog() {
           >
             Cancel
           </button>
-          <button
-            onClick={discardPendingClose}
-            className="px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 rounded-lg transition-colors cursor-pointer"
-          >
-            Discard
-          </button>
-          <button
-            onClick={savePendingClose}
-            className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground hover:opacity-90 rounded-lg transition-colors shadow-sm cursor-pointer"
-          >
-            Save Changes
-          </button>
+          {isPinnedOnly ? (
+            <>
+              <button
+                onClick={handleUnpin}
+                className="px-4 py-2 text-sm font-medium border border-border bg-background hover:bg-muted rounded-lg transition-colors cursor-pointer"
+              >
+                Unpin
+              </button>
+              <button
+                onClick={discardPendingClose}
+                className="px-4 py-2 text-sm font-medium bg-destructive text-destructive-foreground hover:opacity-90 rounded-lg transition-colors shadow-sm cursor-pointer"
+              >
+                Close Anyway
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={discardPendingClose}
+                className="px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 rounded-lg transition-colors cursor-pointer"
+              >
+                {isPinnedAndDirty ? 'Discard & Close' : 'Discard'}
+              </button>
+              <button
+                onClick={savePendingClose}
+                className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground hover:opacity-90 rounded-lg transition-colors shadow-sm cursor-pointer"
+              >
+                {isPinnedAndDirty ? 'Save & Close' : 'Save Changes'}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

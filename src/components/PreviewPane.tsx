@@ -4,13 +4,15 @@ import {
   escapeHtml,
   renderMarkdownToSanitizedHtml,
   renderPeleDiagram,
+  toggleMarkdownTaskCheckbox,
 } from '../lib/markdown'
 import {
   copyPlainTextToClipboard,
   copyRichElementToClipboard,
 } from '../lib/richCopy'
 import { resolveMarkdownImageSrc } from '../lib/imageAssets'
-import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
+import { suggestSaveFileName } from '../lib/tabTitle'
+import type { CopyFormattedDetail, FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 import { Lock, Unlock, FileDown, FileCode, Printer, Link as LinkIcon, Unlink, Copy, Check, ChevronDown } from 'lucide-react'
 import LivePreviewEditor from './LivePreviewEditor'
 import ExternalLinkDialog from './ExternalLinkDialog'
@@ -46,6 +48,12 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
   const exportBtnRef = useRef<HTMLButtonElement>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const preserveScrollTopRef = useRef<number | null>(null)
+  const previewScrollLockUntilRef = useRef(0)
+  const latestContentRef = useRef(content)
+  useEffect(() => {
+    latestContentRef.current = content
+  }, [content])
   const lastRenderContextRef = useRef<{ tabId: string; isEditable: boolean }>({
     tabId: '',
     isEditable: false,
@@ -53,7 +61,9 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
 
   const currentTab = tabs.find(t => t.id === tabId)
   const currentFilePath = currentTab?.filePath ?? null
-  const defaultFileName = currentTab?.title ? currentTab.title.replace(/\.[^/.]+$/, '') : 'export'
+  const defaultFileName = currentTab
+    ? (currentTab.filePath ? currentTab.title : suggestSaveFileName(currentTab)).replace(/\.[^/.]+$/, '')
+    : 'export'
 
   const toggleEditMode = useCallback(() => {
     setIsEditable(prev => !prev)
@@ -111,6 +121,17 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [exportMenuPos])
+
+  useEffect(() => {
+    const onCopyFormattedEvent = (e: Event) => {
+      if (isEditable || !viewRef.current) return
+      const event = e as CustomEvent<CopyFormattedDetail>
+      event.detail.handled = true
+      void handleCopyFormatted()
+    }
+    window.addEventListener('copy-formatted-preview', onCopyFormattedEvent)
+    return () => window.removeEventListener('copy-formatted-preview', onCopyFormattedEvent)
+  }, [isEditable, handleCopyFormatted])
 
   useEffect(() => {
     return () => {
@@ -249,7 +270,8 @@ ${cleanHtml}
     let cancelled = false
     const immediate =
       lastRenderContextRef.current.tabId !== tabId ||
-      lastRenderContextRef.current.isEditable !== isEditable
+      lastRenderContextRef.current.isEditable !== isEditable ||
+      preserveScrollTopRef.current !== null
     lastRenderContextRef.current = { tabId, isEditable }
 
     const renderPreview = async () => {
@@ -288,15 +310,38 @@ ${cleanHtml}
           parent.replaceWith(wrapper)
         })
 
-        // Inject hover Copy buttons into non-diagram code blocks
+        // Make rendered GFM task list checkboxes interactive
+        const checkboxes = viewRef.current.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]')
+        checkboxes.forEach((cb, idx) => {
+          cb.disabled = false
+          cb.classList.add('preview-task-checkbox')
+          cb.setAttribute('data-task-index', String(idx))
+          cb.addEventListener('change', () => {
+            const nextMarkdown = toggleMarkdownTaskCheckbox(latestContentRef.current, idx, cb.checked)
+            if (nextMarkdown !== latestContentRef.current) {
+              if (scrollContainerRef.current) {
+                preserveScrollTopRef.current = scrollContainerRef.current.scrollTop
+              }
+              previewScrollLockUntilRef.current = Date.now() + 650
+              latestContentRef.current = nextMarkdown
+              updateTabContent(tabId, nextMarkdown)
+            }
+          })
+        })
+
+        // Inject language badge + hover Copy button into non-diagram code blocks
         const preBlocks = viewRef.current.querySelectorAll('pre')
         preBlocks.forEach((pre) => {
           const codeEl = pre.querySelector('code')
           if (!codeEl) return
+
+          const actions = document.createElement('div')
+          actions.className = 'code-block-actions linen-ui-only'
+          actions.setAttribute('data-copy-ignore', 'true')
+
           const btn = document.createElement('button')
           btn.type = 'button'
-          btn.className = 'code-copy-btn linen-ui-only'
-          btn.setAttribute('data-copy-ignore', 'true')
+          btn.className = 'code-copy-btn'
           btn.setAttribute('title', 'Copy code')
           btn.innerHTML = `${COPY_ICON_SVG}<span>Copy</span>`
           btn.addEventListener('click', async (ev) => {
@@ -312,8 +357,31 @@ ${cleanHtml}
               }, 1600)
             }
           })
-          pre.appendChild(btn)
+          actions.appendChild(btn)
+
+          const rawLang = (pre.getAttribute('data-lang') || '').trim().toLowerCase()
+          if (rawLang && rawLang !== 'txt' && rawLang !== 'plaintext') {
+            const badge = document.createElement('span')
+            badge.className = 'code-lang-badge'
+            badge.textContent = rawLang
+            actions.appendChild(badge)
+          }
+
+          pre.appendChild(actions)
         })
+
+        // Keep Preview viewport pinned in place after interactive Preview edits (e.g. checkbox toggle)
+        if (preserveScrollTopRef.current !== null && scrollContainerRef.current) {
+          const targetTop = preserveScrollTopRef.current
+          preserveScrollTopRef.current = null
+          previewScrollLockUntilRef.current = Date.now() + 400
+          scrollContainerRef.current.scrollTop = targetTop
+          requestAnimationFrame(() => {
+            if (scrollContainerRef.current) {
+              scrollContainerRef.current.scrollTop = targetTop
+            }
+          })
+        }
       } catch (err) {
         console.error('Markdown parse error', err)
       }
@@ -329,7 +397,7 @@ ${cleanHtml}
       cancelled = true
       clearTimeout(timer)
     }
-  }, [content, tabId, isEditable, currentFilePath])
+  }, [content, tabId, isEditable, currentFilePath, updateTabContent])
 
   // Handle anchor clicks (footnotes, headers, external links)
   useEffect(() => {
@@ -477,7 +545,14 @@ ${cleanHtml}
 
     const handleSyncScroll = (e: Event) => {
       const event = e as CustomEvent<{ source: string; percentage: number }>
-      if (event.detail.source === 'preview' || window.isExternalScrollSync || !useTabStore.getState().settings.syncScroll) return
+      if (
+        event.detail.source === 'preview' ||
+        window.isExternalScrollSync ||
+        Date.now() < previewScrollLockUntilRef.current ||
+        !useTabStore.getState().settings.syncScroll
+      ) {
+        return
+      }
       const scroller = scrollContainerRef.current
       if (scroller) {
         previewSyncBlocked = true
@@ -528,7 +603,7 @@ ${cleanHtml}
   }, [isEditable])
 
   const onScroll = () => {
-    if (previewSyncBlocked || window.isExternalScrollSync) return
+    if (previewSyncBlocked || window.isExternalScrollSync || Date.now() < previewScrollLockUntilRef.current) return
     const scroller = scrollContainerRef.current
     if (scroller) {
       const percentage = scroller.scrollTop / (scroller.scrollHeight - scroller.clientHeight || 1)
@@ -592,7 +667,7 @@ ${cleanHtml}
                     ? 'bg-success/12 text-success border-success/30'
                     : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
                 }`}
-                title="Copy formatted content (preserves styling for Feishu, Lark, Docs)"
+                title="Copy formatted content for Feishu, Lark, Docs (Ctrl+Shift+C)"
               >
                 {copiedRich ? <Check size={12} /> : <Copy size={12} />}
                 {copiedRich ? 'Copied' : isCopyingRich ? 'Copying...' : 'Copy'}

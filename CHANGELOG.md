@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.2 (2026-12-24)
+
+### New Features & Quality-of-Life Polish
+
+- **Smart Auto-Titles & Inline Tab Rename**:
+  - Unsaved tabs automatically derive clean, readable display titles from their first `# Heading` or first content line (preserving identifiers like `FOO_BAR_010`) across the tab bar, Tab Overview search, window title, and default **Save As / Export HTML** filenames.
+  - Double-click any unsaved tab title (or right-click → **Rename Tab**) to set a custom label inline, persisted across sessions.
+- **Tab Pinning, Duplication & Reopen Closed Tab (`Ctrl+Shift+T`)**:
+  - Pin important tabs from the tab context menu or Tab Overview — pinned tabs stay grouped on the left, stay protected during **Close Others** / **Close All**, and show a dedicated confirmation modal (**Cancel / Unpin / Close Anyway**) when explicitly closed.
+  - Added **Duplicate Tab** and an in-memory **Reopen Closed Tab** undo stack (`Ctrl+Shift+T` or tab context menu) holding the last 20 closed tabs.
+  - Replaced HTML5 tab dragging with native pointer-event reordering featuring a floating ghost tab preview, 3px drop-edge indicator, and automatic horizontal edge-scrolling — fixing tab drag-and-drop inside Tauri WebView2 while keeping OS file drop intact.
+- **Preview Visual & Reader Enhancements**:
+  - Removed `@tailwindcss/typography`'s decorative backticks around inline `<code>` pills in Preview and PDF export so Preview matches Live Edit and Rich Copy.
+  - Added subtle language badges (`TS`, `SQL`, `JSON`, etc.) in the top-right corner of fenced code blocks beside the hover **Copy** button.
+  - Made GFM task list checkboxes (`- [ ]` / `- [x]`) clickable directly in Preview, with scroll-lock stabilization so toggling tasks in Split View with Sync Scroll never jumps the Preview pane.
+- **Global Rich Copy (`Ctrl+Shift+C`), Startup Update Badge & Richer Status Bar**:
+  - Press `Ctrl+Shift+C` from any view mode (`Source`, `Split`, `Preview`, or `Live Edit`) to copy Feishu/Docs-ready formatted HTML with syntax highlighting and rasterized diagrams.
+  - Added a silent startup update check that displays a subtle indicator dot on the Settings gear icon when a new release is ready to install.
+  - Upgraded the Status Bar with live cursor position (`Ln X, Col Y`), selected word & character counts (`14 / 219 Words`), and estimated reading time (`~1 min read`).
+
 ## v0.3.1 (2026-12-24)
 
 ### New Features

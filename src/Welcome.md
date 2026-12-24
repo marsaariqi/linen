@@ -32,10 +32,12 @@ Press `Ctrl+Shift+V` to cycle through modes, or click the toolbar buttons:
 | `Ctrl+Shift+S`   | Save As...                                      |
 | `Ctrl+O`         | Open `.md`, `.markdown`, `.mdx`, or `.txt` files|
 | `Ctrl+N`         | New untitled tab                                |
-| `Ctrl+W`         | Close current tab (with unsaved-change prompt)  |
+| `Ctrl+W`         | Close current tab (with unsaved / pinned prompt)|
+| `Ctrl+Shift+T`   | Reopen recently closed tab                      |
 | `Ctrl+Tab`       | Next tab                                        |
 | `Ctrl+Shift+Tab` | Previous tab                                    |
 | `Ctrl+Shift+A`   | Open searchable **All Tabs** card overview      |
+| `Ctrl+Shift+C`   | Copy formatted preview (Feishu / Docs ready)    |
 | `Ctrl+\`         | Toggle sidebar (Outline & Workspace Files)      |
 | `Ctrl+F` / `H`   | Find / Find & Replace                           |
 | `Ctrl+Shift+V`   | Cycle view modes (Source → Split → Preview)     |
@@ -201,9 +203,9 @@ Linen includes **13 curated themes** (plus **Follow System**) with a visual swat
 
 ## Tips
 
-- **Copy for Feishu / Docs**: Click **Copy** in Preview mode to copy formatted rich HTML (with light-theme styles, highlighted code, and PNG-rendered diagrams) ready to paste into Feishu, Lark, Notion, or Google Docs. In **Settings → Preview Copy Table Format**, switch between **Rich HTML Table** (for Docs/Notion) and **Markdown Code Block** (for Feishu Messenger/chat). Use **Copy** in Source mode for raw Markdown.
+- **Copy for Feishu / Docs**: Press `Ctrl+Shift+C` from any view (or click **Copy** in Preview) to copy formatted rich HTML (with light-theme styles, highlighted code, and PNG-rendered diagrams) ready to paste into Feishu, Lark, Notion, or Google Docs. In **Settings → Preview Copy Table Format**, switch between **Rich HTML Table** (for Docs/Notion) and **Markdown Code Block** (for Feishu Messenger/chat). Use **Copy** in Source mode for raw Markdown.
 - **Export**: In Preview mode, open the **Export** dropdown to save a standalone HTML file or print cleanly to PDF with automatic high-contrast light styling (including `pele` diagrams).
-- **Tab Management**: Tabs shrink dynamically before scrolling; middle-click to close, drag to reorder, double-click empty space for a new tab, or press `Ctrl+Shift+A` for the searchable **All Tabs** card overview.
+- **Tab Management**: Unsaved tabs automatically derive smart titles from their first heading or line (double-click to rename), pin important tabs to keep them safe from bulk closes, duplicate tabs, reopen accidentally closed tabs with `Ctrl+Shift+T`, drag to reorder, or press `Ctrl+Shift+A` for the searchable **All Tabs** card overview.
 - **Live Preview Tables**: In Live Edit, click any table cell to edit inline, press `Tab` to move across cells (auto-adding rows at the end), `Shift+Enter` for `<br>`, or use the table toolbar to add/remove rows & columns and toggle alignment — always saving pure GFM Markdown.
 - **Workspace & Recent Files**: Open the Sidebar (`Ctrl+\`) and switch to the **Files** tab to browse a project folder or jump back to recent files.
 - **Drag and Drop**: Drag `.md`, `.markdown`, `.mdx`, or `.txt` files directly into Linen to open them as tabs.

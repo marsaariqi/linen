@@ -12,6 +12,7 @@ import { useTabStore } from '../store/useTabStore'
 import type { TabData } from '../store/useTabStore'
 import { copyPlainTextToClipboard } from '../lib/richCopy'
 import { savePastedImage } from '../lib/imageAssets'
+import { extractCursorStats } from '../lib/editorStats'
 import { toggleInlineWrap } from '../lib/livePreview/formattingCommands'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 
@@ -71,6 +72,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      useTabStore.getState().setCursorStats(null)
     }
   }, [])
 
@@ -79,7 +81,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
     updateTabContent(tab.id, value)
   }, [tab.id, updateTabContent])
 
-  // Sync external content changes without re-creating editor
+  // Sync external content changes without re-creating editor or firing phantom sync-scroll events
   useEffect(() => {
     if (userTyping.current) { userTyping.current = false; return }
     const view = editorRef.current?.view
@@ -87,10 +89,15 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
     const currentDoc = view.state.doc.toString()
     if (tab.content === currentDoc) return
     const st = view.scrollDOM.scrollTop
+    editorSyncBlocked = true
+    if (editorSyncTimer) clearTimeout(editorSyncTimer)
     view.dispatch({
       changes: { from: 0, to: currentDoc.length, insert: tab.content },
     })
-    requestAnimationFrame(() => { view.scrollDOM.scrollTop = st })
+    requestAnimationFrame(() => {
+      view.scrollDOM.scrollTop = st
+      editorSyncTimer = setTimeout(() => { editorSyncBlocked = false }, 120)
+    })
   }, [tab.content])
 
   useEffect(() => {
@@ -259,6 +266,9 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
       }
     }),
     EditorView.updateListener.of((update) => {
+      if (update.selectionSet || update.docChanged) {
+        useTabStore.getState().setCursorStats(extractCursorStats(update.state))
+      }
       if (update.docChanged) {
         let insertedNewline = false
         update.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {

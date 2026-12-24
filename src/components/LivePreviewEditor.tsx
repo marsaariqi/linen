@@ -9,6 +9,7 @@ import { oneDark } from '@codemirror/theme-one-dark'
 import { githubLight } from '@uiw/codemirror-theme-github'
 import { createLivePreviewExtensions } from '../lib/livePreview'
 import { resolveMarkdownImageSrc, savePastedImage } from '../lib/imageAssets'
+import { extractCursorStats } from '../lib/editorStats'
 import { useTabStore } from '../store/useTabStore'
 import LiveFormattingToolbar from './LiveFormattingToolbar'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
@@ -88,10 +89,15 @@ export default function LivePreviewEditor({
     const currentDoc = view.state.doc.toString()
     if (content === currentDoc) return
     const st = view.scrollDOM.scrollTop
+    liveSyncBlocked = true
+    if (liveSyncTimer) clearTimeout(liveSyncTimer)
     view.dispatch({
       changes: { from: 0, to: currentDoc.length, insert: content },
     })
-    requestAnimationFrame(() => { view.scrollDOM.scrollTop = st })
+    requestAnimationFrame(() => {
+      view.scrollDOM.scrollTop = st
+      liveSyncTimer = setTimeout(() => { liveSyncBlocked = false }, 120)
+    })
   }, [content])
 
   // Handle clipboard image paste (saves to ./assets/ or temp-images)
@@ -257,6 +263,7 @@ export default function LivePreviewEditor({
     EditorView.updateListener.of((update) => {
       if (update.selectionSet || update.docChanged) {
         setSelectionTick((n) => n + 1)
+        useTabStore.getState().setCursorStats(extractCursorStats(update.state))
       }
     }),
     EditorView.domEventHandlers({
@@ -268,6 +275,12 @@ export default function LivePreviewEditor({
       },
     }),
   ], [fontSize, onOpenExternalLink, filePath])
+
+  useEffect(() => {
+    return () => {
+      useTabStore.getState().setCursorStats(null)
+    }
+  }, [])
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">

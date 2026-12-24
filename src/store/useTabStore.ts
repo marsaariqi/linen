@@ -7,6 +7,7 @@ import { basename } from '@tauri-apps/api/path'
 import { migrateTempImagesOnSave } from '../lib/imageAssets'
 import { isValidThemeSetting } from '../lib/themes'
 import type { ThemeSetting } from '../lib/themes'
+import { getTabDisplayTitle, suggestSaveFileName } from '../lib/tabTitle'
 import welcomeContent from '../Welcome.md?raw'
 
 export interface TabData {
@@ -16,8 +17,22 @@ export interface TabData {
   filePath: string | null
   isActive: boolean
   isDirty: number
+  customTitle?: string
+  pinned?: boolean
   lastModifiedMs?: number
   externallyModified?: boolean
+}
+
+export interface ClosedTabEntry {
+  tab: TabData
+  index: number
+}
+
+export interface CursorStats {
+  line: number
+  col: number
+  selectedWords: number
+  selectedChars: number
 }
 
 export interface AppSettings {
@@ -49,6 +64,7 @@ export const MIN_FONT_SIZE = 10
 export const MAX_FONT_SIZE = 32
 export const DEFAULT_FONT_SIZE = 14
 export const MAX_RECENT_FILES = 10
+export const MAX_CLOSED_TABS = 20
 
 export function clampFontSize(size: number): number {
   return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size)))
@@ -86,6 +102,46 @@ function deactivateAll(tabs: TabData[]): TabData[] {
   return tabs.map(t => ({ ...t, isActive: false }))
 }
 
+function sortTabsPinnedFirst(tabs: TabData[]): TabData[] {
+  const pinned = tabs.filter(t => t.pinned)
+  const unpinned = tabs.filter(t => !t.pinned)
+  return [...pinned, ...unpinned]
+}
+
+function shouldRecordClosedTab(tab: TabData): boolean {
+  if (tab.filePath === null && tab.title === 'Welcome.md' && tab.isDirty === 0) {
+    return false
+  }
+  if (tab.filePath === null && !tab.customTitle && tab.content.trim().length === 0 && tab.isDirty === 0) {
+    return false
+  }
+  return true
+}
+
+function toClosedTabSnapshot(tab: TabData): TabData {
+  return {
+    id: tab.id,
+    title: tab.title,
+    content: tab.content,
+    filePath: tab.filePath,
+    isActive: false,
+    isDirty: tab.isDirty,
+    ...(tab.customTitle ? { customTitle: tab.customTitle } : {}),
+    ...(tab.pinned ? { pinned: true } : {}),
+    ...(tab.lastModifiedMs !== undefined ? { lastModifiedMs: tab.lastModifiedMs } : {}),
+  }
+}
+
+function pushClosedTabs(existing: ClosedTabEntry[], entries: ClosedTabEntry[]): ClosedTabEntry[] {
+  const recordable = entries.filter(e => shouldRecordClosedTab(e.tab))
+  if (recordable.length === 0) return existing
+  const next = [
+    ...existing,
+    ...recordable.map(e => ({ tab: toClosedTabSnapshot(e.tab), index: e.index })),
+  ]
+  return next.slice(-MAX_CLOSED_TABS)
+}
+
 function normalizePathForCompare(p: string): string {
   const isWindows = typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent)
   const normalized = p.replace(/\\/g, '/')
@@ -108,6 +164,7 @@ async function getFileMtimeMs(filePath: string): Promise<number | undefined> {
 }
 
 const openingPaths = new Set<string>()
+let statusNoticeTimer: ReturnType<typeof setTimeout> | null = null
 
 interface TabStoreState {
   tabs: TabData[]
@@ -117,6 +174,9 @@ interface TabStoreState {
   isLoaded: boolean
   previewEditMode: boolean
   pendingClose: PendingCloseRequest | null
+  closedTabs: ClosedTabEntry[]
+  cursorStats: CursorStats | null
+  statusNotice: string | null
 
   addTab: () => void
   closeTab: (id: string, force?: boolean) => boolean
@@ -130,6 +190,10 @@ interface TabStoreState {
   discardPendingClose: () => Promise<void>
   savePendingClose: () => Promise<boolean>
   updateTabContent: (id: string, content: string) => void
+  renameTab: (id: string, title: string) => void
+  togglePinTab: (id: string) => void
+  duplicateTab: (id: string) => void
+  reopenClosedTab: () => boolean
   setActiveTab: (id: string) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
   updateSettings: (settings: Partial<AppSettings>) => void
@@ -140,6 +204,8 @@ interface TabStoreState {
   openFilePath: (path: string) => Promise<boolean>
   revealInExplorer: (id: string) => Promise<void>
   setPreviewEditMode: (mode: boolean) => void
+  setCursorStats: (stats: CursorStats | null) => void
+  showStatusNotice: (message: string, durationMs?: number) => void
   setWorkspaceDir: (dir: string | null) => void
   clearRecentFiles: () => void
   removeRecentFile: (path: string) => void
@@ -172,6 +238,8 @@ function buildSessionSnapshot(state: {
       filePath: tab.filePath,
       isActive: tab.isActive,
       isDirty: tab.isDirty,
+      ...(tab.customTitle ? { customTitle: tab.customTitle } : {}),
+      ...(tab.pinned ? { pinned: true } : {}),
       lastModifiedMs: tab.lastModifiedMs,
     })),
     recentFiles: state.recentFiles,
@@ -187,6 +255,9 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
   isLoaded: false,
   previewEditMode: false,
   pendingClose: null,
+  closedTabs: [],
+  cursorStats: null,
+  statusNotice: null,
 
   addTab: () => {
     set((state) => {
@@ -271,11 +342,15 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
   closeTab: (id, force = false) => {
     const tab = get().tabs.find(t => t.id === id)
     if (!tab) return true
-    if (!force && tab.isDirty === 1) return false
+    if (!force && (tab.isDirty === 1 || tab.pinned)) return false
 
     set((state) => {
-      const wasActive = state.tabs.find(t => t.id === id)?.isActive
       const removedIndex = state.tabs.findIndex(t => t.id === id)
+      const removedTab = removedIndex >= 0 ? state.tabs[removedIndex] : undefined
+      const wasActive = removedTab?.isActive
+      const closedTabs = removedTab
+        ? pushClosedTabs(state.closedTabs, [{ tab: removedTab, index: removedIndex }])
+        : state.closedTabs
       let tabs = state.tabs.filter(t => t.id !== id)
       if (tabs.length > 0 && wasActive) {
         const nextIdx = Math.min(removedIndex, tabs.length - 1)
@@ -285,29 +360,53 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
         tabs = [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })]
       }
       saveSession(buildSessionSnapshot({ ...state, tabs }))
-      return { tabs }
+      return { tabs, closedTabs }
     })
     return true
   },
 
   closeAll: (force = false) => {
-    if (!force && get().tabs.some(t => t.isDirty === 1)) return false
+    const targets = get().tabs.filter(t => !t.pinned)
+    if (targets.length === 0) return true
+    if (!force && targets.some(t => t.isDirty === 1)) return false
+
     set((state) => {
-      const tabs = state.settings.showWelcome
-        ? [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })]
-        : []
+      const closingEntries: ClosedTabEntry[] = []
+      state.tabs.forEach((t, index) => {
+        if (!t.pinned) closingEntries.push({ tab: t, index })
+      })
+      const closedTabs = pushClosedTabs(state.closedTabs, closingEntries)
+      let tabs = state.tabs.filter(t => t.pinned)
+      if (tabs.length > 0 && !tabs.some(t => t.isActive)) {
+        tabs = tabs.map((t, i) => ({ ...t, isActive: i === 0 }))
+      } else if (tabs.length === 0 && state.settings.showWelcome) {
+        tabs = [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })]
+      }
       saveSession(buildSessionSnapshot({ ...state, tabs }))
-      return { tabs }
+      return { tabs, closedTabs }
     })
     return true
   },
 
   closeOthers: (id, force = false) => {
-    if (!force && get().tabs.some(t => t.id !== id && t.isDirty === 1)) return false
+    const targets = get().tabs.filter(t => t.id !== id && !t.pinned)
+    if (targets.length === 0) {
+      get().setActiveTab(id)
+      return true
+    }
+    if (!force && targets.some(t => t.isDirty === 1)) return false
+
     set((state) => {
-      const tabs = state.tabs.filter(t => t.id === id).map(t => ({ ...t, isActive: true }))
+      const closingEntries: ClosedTabEntry[] = []
+      state.tabs.forEach((t, index) => {
+        if (t.id !== id && !t.pinned) closingEntries.push({ tab: t, index })
+      })
+      const closedTabs = pushClosedTabs(state.closedTabs, closingEntries)
+      const tabs = state.tabs
+        .filter(t => t.id === id || t.pinned)
+        .map(t => ({ ...t, isActive: t.id === id }))
       saveSession(buildSessionSnapshot({ ...state, tabs }))
-      return { tabs }
+      return { tabs, closedTabs }
     })
     return true
   },
@@ -367,16 +466,22 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     if (!req) return true
 
     if (req.type === 'single') {
-      const saved = await get().saveTab(req.id)
-      if (!saved) return false
+      const target = get().tabs.find(t => t.id === req.id)
+      if (target && target.isDirty === 1) {
+        const saved = await get().saveTab(req.id)
+        if (!saved) return false
+      }
       get().closeTab(req.id, true)
       set({ pendingClose: null })
       return true
     }
 
-    const dirtyTabs = get().tabs.filter(t =>
-      (req.type === 'all' || req.type === 'window' || t.id !== req.id) && t.isDirty === 1
-    )
+    const dirtyTabs = get().tabs.filter(t => {
+      if (t.isDirty !== 1) return false
+      if (req.type === 'window') return true
+      if (req.type === 'all') return !t.pinned
+      return t.id !== req.id && !t.pinned
+    })
 
     for (const tab of dirtyTabs) {
       const saved = await get().saveTab(tab.id)
@@ -405,11 +510,103 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     })
   },
 
+  renameTab: (id, title) => {
+    set((state) => {
+      const trimmed = title.trim()
+      const tabs = state.tabs.map(t => {
+        if (t.id !== id || t.filePath) return t
+        return { ...t, customTitle: trimmed || undefined }
+      })
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
+      return { tabs }
+    })
+  },
+
+  togglePinTab: (id) => {
+    set((state) => {
+      const target = state.tabs.find(t => t.id === id)
+      if (!target) return state
+      const toggled = state.tabs.map(t =>
+        t.id === id ? { ...t, pinned: !t.pinned } : t
+      )
+      const tabs = sortTabsPinnedFirst(toggled)
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
+      return { tabs }
+    })
+  },
+
+  duplicateTab: (id) => {
+    set((state) => {
+      const sourceIndex = state.tabs.findIndex(t => t.id === id)
+      if (sourceIndex === -1) return state
+      const source = state.tabs[sourceIndex]
+      const pinnedCount = state.tabs.filter(t => t.pinned).length
+      const hasExplicitLabel = Boolean(
+        source.filePath || source.customTitle?.trim() || (source.title && source.title !== 'Untitled.md')
+      )
+      const baseLabel = getTabDisplayTitle(source).replace(/\.(md|markdown|mdx|txt)$/i, '')
+      const copyTab = createBlankTab({
+        content: source.content,
+        filePath: null,
+        isActive: true,
+        isDirty: source.content.length > 0 ? 1 : 0,
+        customTitle: hasExplicitLabel ? `${baseLabel} (Copy)` : undefined,
+      })
+
+      const insertIndex = source.pinned ? pinnedCount : sourceIndex + 1
+      const tabs = deactivateAll(state.tabs)
+      tabs.splice(insertIndex, 0, copyTab)
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
+      return { tabs }
+    })
+  },
+
+  reopenClosedTab: () => {
+    const stack = get().closedTabs
+    if (stack.length === 0) return false
+
+    let reopened = false
+    set((state) => {
+      if (state.closedTabs.length === 0) return state
+      const closedTabs = state.closedTabs.slice(0, -1)
+      const entry = state.closedTabs[state.closedTabs.length - 1]
+      reopened = true
+
+      if (entry.tab.filePath) {
+        const key = normalizePathForCompare(entry.tab.filePath)
+        const existing = state.tabs.find(t => t.filePath && normalizePathForCompare(t.filePath) === key)
+        if (existing) {
+          const tabs = state.tabs.map(t => ({ ...t, isActive: t.id === existing.id }))
+          saveSession(buildSessionSnapshot({ ...state, tabs }))
+          return { tabs, closedTabs }
+        }
+      }
+
+      const restored: TabData = {
+        ...entry.tab,
+        id: state.tabs.some(t => t.id === entry.tab.id) ? crypto.randomUUID() : entry.tab.id,
+        isActive: true,
+        externallyModified: false,
+      }
+
+      const tabs = deactivateAll(state.tabs)
+      const pinnedCount = tabs.filter(t => t.pinned).length
+      const clampedIndex = restored.pinned
+        ? Math.min(Math.max(0, entry.index), pinnedCount)
+        : Math.min(Math.max(pinnedCount, entry.index), tabs.length)
+      tabs.splice(clampedIndex, 0, restored)
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
+      return { tabs, closedTabs }
+    })
+
+    return reopened
+  },
+
   setActiveTab: (id) => {
     set((state) => {
       const tabs = state.tabs.map(t => ({ ...t, isActive: t.id === id }))
       saveSession(buildSessionSnapshot({ ...state, tabs }))
-      return { tabs }
+      return { tabs, cursorStats: null }
     })
   },
 
@@ -424,9 +621,17 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
       ) {
         return state
       }
+      const pinnedCount = state.tabs.filter(t => t.pinned).length
+      const movingPinned = Boolean(state.tabs[fromIndex]?.pinned)
+      const targetIndex = movingPinned
+        ? Math.min(Math.max(0, toIndex), Math.max(0, pinnedCount - 1))
+        : Math.max(pinnedCount, Math.min(toIndex, state.tabs.length - 1))
+
+      if (fromIndex === targetIndex) return state
+
       const tabs = [...state.tabs]
       const [moved] = tabs.splice(fromIndex, 1)
-      tabs.splice(toIndex, 0, moved)
+      tabs.splice(targetIndex, 0, moved)
       saveSession(buildSessionSnapshot({ ...state, tabs }))
       return { tabs }
     })
@@ -467,7 +672,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
       if (!path) {
         path = await save({
           filters: [{ name: 'Markdown', extensions: SUPPORTED_TEXT_EXTENSIONS }],
-          defaultPath: tab.title
+          defaultPath: suggestSaveFileName(tab)
         })
       }
       if (path) {
@@ -485,6 +690,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
                   content: migratedContent,
                   filePath: path,
                   title: fileName,
+                  customTitle: undefined,
                   isDirty: 0,
                   lastModifiedMs,
                   externallyModified: false,
@@ -509,7 +715,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     try {
       const path = await save({
         filters: [{ name: 'Markdown', extensions: SUPPORTED_TEXT_EXTENSIONS }],
-        defaultPath: tab.filePath || tab.title
+        defaultPath: suggestSaveFileName(tab)
       })
       if (path) {
         const migratedContent = await migrateTempImagesOnSave(tab.content, path)
@@ -526,6 +732,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
                   content: migratedContent,
                   filePath: path,
                   title: fileName,
+                  customTitle: undefined,
                   isDirty: 0,
                   lastModifiedMs,
                   externallyModified: false,
@@ -572,7 +779,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
         delete (settings as unknown as Record<string, unknown>).editorLivePreview
 
         const tabs = settings.restoreLastSession && session.openTabs?.length
-          ? session.openTabs
+          ? sortTabsPinnedFirst(session.openTabs)
           : (settings.showWelcome ? [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })] : [])
 
         const recentFiles = Array.isArray(session.recentFiles)
@@ -591,7 +798,18 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     }
   },
 
-  setPreviewEditMode: (mode) => set({ previewEditMode: mode }),
+  setPreviewEditMode: (mode) => set({ previewEditMode: mode, cursorStats: null }),
+
+  setCursorStats: (cursorStats) => set({ cursorStats }),
+
+  showStatusNotice: (message, durationMs = 2000) => {
+    if (statusNoticeTimer) clearTimeout(statusNoticeTimer)
+    set({ statusNotice: message })
+    statusNoticeTimer = setTimeout(() => {
+      statusNoticeTimer = null
+      set({ statusNotice: null })
+    }, durationMs)
+  },
 
   setWorkspaceDir: (dir) => {
     set((state) => {

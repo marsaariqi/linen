@@ -246,6 +246,62 @@ export function extractHeadings(markdown: string): MarkdownHeading[] {
 }
 
 /**
+ * Toggles the N-th GFM task list checkbox outside fenced code blocks.
+ * Returns the original string if the index is out of bounds.
+ */
+export function toggleMarkdownTaskCheckbox(
+  markdown: string,
+  checkboxIndex: number,
+  checked: boolean
+): string {
+  if (checkboxIndex < 0 || !markdown) return markdown
+
+  const lineEnding = markdown.includes('\r\n') ? '\r\n' : '\n'
+  const lines = markdown.split(/\r?\n/)
+
+  let inFence = false
+  let fenceChar = ''
+  let fenceLen = 0
+  let currentIndex = 0
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const trimmed = line.trimStart()
+
+    if (!inFence) {
+      const openMatch = /^(`{3,}|~{3,})/.exec(trimmed)
+      if (openMatch) {
+        inFence = true
+        fenceChar = openMatch[1][0]
+        fenceLen = openMatch[1].length
+        continue
+      }
+    } else {
+      const closeRegex = new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`)
+      if (closeRegex.test(trimmed)) {
+        inFence = false
+        fenceChar = ''
+        fenceLen = 0
+      }
+      continue
+    }
+
+    const taskMatch = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+)\[([ xX])\](?=\s)/.exec(line)
+    if (taskMatch) {
+      if (currentIndex === checkboxIndex) {
+        const prefix = taskMatch[1]
+        const mark = checked ? 'x' : ' '
+        lines[i] = `${prefix}[${mark}]${line.slice(prefix.length + 3)}`
+        return lines.join(lineEnding)
+      }
+      currentIndex++
+    }
+  }
+
+  return markdown
+}
+
+/**
  * Produces a concise plain-text excerpt from Markdown for Tab Overview cards,
  * stripping syntax noise, HTML tags, code fences, and long data URIs.
  */
