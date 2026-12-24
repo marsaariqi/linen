@@ -1,126 +1,21 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { marked } from 'marked'
-import { markedHighlight } from 'marked-highlight'
-import markedKatex from 'marked-katex-extension'
-import { gfmHeadingId } from 'marked-gfm-heading-id'
-import footnote from 'marked-footnote'
-import DOMPurify from 'dompurify'
-import hljs from 'highlight.js'
-import mermaid from 'mermaid'
 import { useTabStore } from '../store/useTabStore'
-import { hasRawHtmlTags } from '../lib/markdown'
+import {
+  escapeHtml,
+  hasRawHtmlTags,
+  renderMarkdownToSanitizedHtml,
+  renderPeleDiagram,
+} from '../lib/markdown'
+import {
+  copyPlainTextToClipboard,
+  copyRichElementToClipboard,
+} from '../lib/richCopy'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
-import { Lock, Unlock, FileDown, Printer, Link as LinkIcon, Unlink } from 'lucide-react'
+import { Lock, Unlock, FileDown, Printer, Link as LinkIcon, Unlink, Copy, Check } from 'lucide-react'
 import WysiwygPane from './WysiwygPane'
 import ExternalLinkDialog from './ExternalLinkDialog'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeTextFile } from '@tauri-apps/plugin-fs'
-
-
-const languageMap: Record<string, string> = {
-  'javascript': 'js', 'js': 'js', 'jsx': 'js',
-  'typescript': 'ts', 'ts': 'ts', 'tsx': 'ts',
-  'text': 'txt', 'plaintext': 'txt', 'txt': 'txt',
-  'sh': 'bash', 'shell': 'bash', 'bash': 'bash',
-  'py': 'python', 'python': 'python',
-  'rb': 'ruby', 'ruby': 'ruby',
-  'rs': 'rust', 'rust': 'rust',
-  'md': 'markdown', 'markdown': 'markdown',
-  'yml': 'yaml', 'yaml': 'yaml',
-}
-
-function normalizeCodeLanguage(lang: string | undefined): string {
-  if (!lang) return 'txt'
-  const lower = lang.toLowerCase()
-  return languageMap[lower] || lang
-}
-
-marked.use(markedHighlight({
-  langPrefix: 'hljs language-',
-  highlight(code, lang) {
-    if (lang === 'mermaid') return code
-    const normalized = normalizeCodeLanguage(lang)
-    const language = hljs.getLanguage(normalized) ? normalized : 'plaintext'
-    return hljs.highlight(code, { language }).value
-  }
-}))
-
-marked.use(markedKatex({
-  throwOnError: false
-}))
-
-marked.use(gfmHeadingId())
-marked.use(footnote())
-
-marked.use({
-  extensions: [
-    {
-      name: 'sub',
-      level: 'inline',
-      start(src) { return src.indexOf('~') },
-      tokenizer(src) {
-        const cap = /^~(?=[^\s~])([\s\S]*?[^\s~])~(?=[^~]|$)/.exec(src)
-        if (cap) {
-          return {
-            type: 'sub',
-            raw: cap[0],
-            text: cap[1],
-            tokens: this.lexer.inlineTokens(cap[1])
-          }
-        }
-      },
-      renderer(token) {
-        return `<sub>${this.parser.parseInline(token.tokens || [])}</sub>`
-      }
-    },
-    {
-      name: 'sup',
-      level: 'inline',
-      start(src) { return src.indexOf('^') },
-      tokenizer(src) {
-        const cap = /^\^(?=[^\s^])([\s\S]*?[^\s^])\^(?=[^^]|$)/.exec(src)
-        if (cap) {
-          return {
-            type: 'sup',
-            raw: cap[0],
-            text: cap[1],
-            tokens: this.lexer.inlineTokens(cap[1])
-          }
-        }
-      },
-      renderer(token) {
-        return `<sup>${this.parser.parseInline(token.tokens || [])}</sup>`
-      }
-    },
-    {
-      name: 'del',
-      level: 'inline',
-      start(src) { return src.indexOf('~~') },
-      tokenizer(src) {
-        const cap = /^~~(?=[^\s~])([\s\S]*?[^\s~])~~(?=[^~]|$)/.exec(src)
-        if (cap) {
-          return {
-            type: 'del',
-            raw: cap[0],
-            text: cap[1],
-            tokens: this.lexer.inlineTokens(cap[1])
-          }
-        }
-      },
-      renderer(token) {
-        return `<del>${this.parser.parseInline(token.tokens || [])}</del>`
-      }
-    }
-  ],
-  renderer: {
-    code({ text, lang }) {
-      const isMermaid = lang === 'mermaid'
-      const normalized = normalizeCodeLanguage(lang)
-      const className = isMermaid ? 'language-mermaid' : `hljs language-${normalized}`
-      return `<pre><code class="${className}">${text}</code></pre>`
-    }
-  }
-})
 
 interface Props {
   content: string
@@ -132,20 +27,30 @@ interface Props {
 let previewSyncBlocked = false
 let previewSyncTimer: ReturnType<typeof setTimeout> | null = null
 
-export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }: Props) {
+const PREVIEW_DEBOUNCE_MS = 120
+
+const COPY_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`
+const CHECK_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+
+export default function PreviewPane({ content, tabId, fontSize }: Props) {
   const viewRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { updateTabContent, setPreviewEditMode, tabs, settings, updateSettings } = useTabStore()
   const [isEditable, setIsEditable] = useState(false)
   const [linkDialogUrl, setLinkDialogUrl] = useState<string | null>(null)
   const [exportSuccessPath, setExportSuccessPath] = useState<string | null>(null)
-  const [isExporting, setIsExporting] = useState(false)
   const [showHtmlWarning, setShowHtmlWarning] = useState(false)
-  const isDark = resolvedTheme === 'dark' || resolvedTheme === 'cat'
+  const [copiedRich, setCopiedRich] = useState(false)
+  const [isCopyingRich, setIsCopyingRich] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const contentRef = useRef(content)
+  const lastRenderContextRef = useRef<{ tabId: string; isEditable: boolean }>({
+    tabId: '',
+    isEditable: false,
+  })
 
   const currentTab = tabs.find(t => t.id === tabId)
-  const defaultFileName = currentTab?.title ? currentTab.title.replace(/\.[^/.]+$/, "") : 'export'
+  const defaultFileName = currentTab?.title ? currentTab.title.replace(/\.[^/.]+$/, '') : 'export'
 
   const requestEditMode = useCallback(() => {
     if (hasRawHtmlTags(contentRef.current)) {
@@ -155,13 +60,36 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
     }
   }, [])
 
+  const handleCopyFormatted = useCallback(async () => {
+    if (!viewRef.current || isCopyingRich) return
+    setIsCopyingRich(true)
+    try {
+      const ok = await copyRichElementToClipboard(viewRef.current)
+      if (ok) {
+        setCopiedRich(true)
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = setTimeout(() => setCopiedRich(false), 1800)
+      }
+    } finally {
+      setIsCopyingRich(false)
+    }
+  }, [isCopyingRich])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
   const getCleanedHTML = () => {
     if (!viewRef.current) return ''
     const clone = viewRef.current.cloneNode(true) as HTMLElement
-    clone.querySelectorAll('.katex-mathml').forEach(el => el.remove())
+    clone.querySelectorAll('.katex-mathml, .linen-ui-only, [data-copy-ignore="true"]').forEach(el => el.remove())
+    clone.querySelectorAll('span.find-match-highlight').forEach(el => {
+      el.replaceWith(document.createTextNode(el.textContent || ''))
+    })
     let htmlStr = clone.innerHTML
 
-    // Replace CSS variables with hardcoded safe hex values
     htmlStr = htmlStr.replace(/var\(--background\)/g, '#ffffff')
     htmlStr = htmlStr.replace(/var\(--foreground\)/g, '#000000')
     htmlStr = htmlStr.replace(/var\(--card\)/g, '#ffffff')
@@ -178,23 +106,16 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
     htmlStr = htmlStr.replace(/var\(--accent-foreground\)/g, '#000000')
     htmlStr = htmlStr.replace(/var\(--destructive\)/g, '#ff0000')
     htmlStr = htmlStr.replace(/var\(--border\)/g, '#dddddd')
-    htmlStr = htmlStr.replace(/var\(--[a-zA-Z0-9-]+\)/g, 'currentColor')
     htmlStr = htmlStr.replace(/oklab\([^)]+\)/g, '#ffffff').replace(/oklch\([^)]+\)/g, '#ffffff')
 
     return htmlStr
   }
 
-  const handleExportPDF = async () => {
-    // Show a brief loading state to ensure layout updates are applied
-    setIsExporting(true)
-    await new Promise(resolve => setTimeout(resolve, 500))
-    
+  const handleExportPDF = () => {
     try {
       window.print()
     } catch (err) {
-      console.error("Print failed", err)
-    } finally {
-      setIsExporting(false)
+      console.error('Print failed', err)
     }
   }
 
@@ -205,20 +126,27 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
         defaultPath: `${defaultFileName}.html`
       })
       if (filePath && viewRef.current) {
-        setIsExporting(true)
-        await new Promise(resolve => setTimeout(resolve, 100))
-
         const cleanHtml = getCleanedHTML()
         const html = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${defaultFileName}</title>
+<title>${escapeHtml(defaultFileName)}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.45/dist/katex.min.css" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
 <style>
-  body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; max-width: 900px; margin: 0 auto; padding: 2rem; color: #24292e; background: #fff; }
+  :root {
+    --pele-bg: #ffffff;
+    --pele-fg: #1f2328;
+    --pele-muted: #57606a;
+    --pele-line: #4b5563;
+    --pele-surface: #f6f8fa;
+    --pele-surface-alt: #eaeef2;
+    --pele-border: #d0d7de;
+    --pele-accent: #0969da;
+    --pele-radius: 6px;
+  }
+  body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.65; max-width: 900px; margin: 0 auto; padding: 2rem; color: #24292e; background: #fff; }
   pre { background: #f6f8fa; padding: 1rem; border-radius: 8px; overflow-x: auto; border: 1px solid #e1e4e8; }
   code { font-family: ui-monospace, monospace; background: rgba(175,184,193,0.2); padding: 0.2rem 0.4rem; border-radius: 4px; }
   pre code { background: transparent; padding: 0; }
@@ -227,8 +155,15 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
   th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
   th { background-color: #f9f9f9; }
   img { max-width: 100%; height: auto; border-radius: 4px; }
-  .mermaid { text-align: center; margin: 2rem 0; }
+  .pele-diagram { text-align: center; margin: 1.5rem 0; padding: 1rem; border: 1px solid #e1e4e8; border-radius: 10px; background: #fafbfc; overflow-x: auto; }
+  .pele-diagram svg { max-width: 100%; height: auto; }
   h1, h2, h3 { border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+  .hljs-comment, .hljs-quote { color: #6a737d; font-style: italic; }
+  .hljs-keyword, .hljs-selector-tag { color: #d73a49; }
+  .hljs-string, .hljs-doctag { color: #032f62; }
+  .hljs-title, .hljs-section, .hljs-name { color: #6f42c1; }
+  .hljs-variable, .hljs-template-variable { color: #e36209; }
+  .hljs-type, .hljs-built_in, .hljs-bullet, .hljs-number, .hljs-symbol, .hljs-attr, .hljs-attribute { color: #005cc5; }
 </style>
 </head>
 <body>
@@ -236,12 +171,10 @@ ${cleanHtml}
 </body>
 </html>`
         await writeTextFile(filePath, html)
-        setIsExporting(false)
         setExportSuccessPath(filePath)
       }
     } catch (err) {
-      console.error("Export to HTML failed", err)
-      setIsExporting(false)
+      console.error('Export to HTML failed', err)
     }
   }
 
@@ -251,7 +184,7 @@ ${cleanHtml}
         const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
         await revealItemInDir(exportSuccessPath)
       } catch (err) {
-        console.error("Failed to open export folder", err)
+        console.error('Failed to open export folder', err)
       }
     }
     setExportSuccessPath(null)
@@ -263,7 +196,7 @@ ${cleanHtml}
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'e') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault()
         if (isEditable) {
           setIsEditable(false)
@@ -276,123 +209,137 @@ ${cleanHtml}
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isEditable, requestEditMode])
 
-  useEffect(() => {
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: (isDark && !isExporting) ? 'dark' : 'default',
-      securityLevel: 'loose',
-      fontFamily: 'Inter, system-ui, sans-serif',
-    })
-  }, [isDark, isExporting])
-
   // Sync edit mode to store (for find bar replace button visibility)
   useEffect(() => {
     setPreviewEditMode(isEditable)
   }, [isEditable, setPreviewEditMode])
 
+  // Debounced, race-safe Markdown + synchronous Pele diagram rendering
   useEffect(() => {
     if (isEditable || !viewRef.current) return
+
+    let cancelled = false
+    const immediate =
+      lastRenderContextRef.current.tabId !== tabId ||
+      lastRenderContextRef.current.isEditable !== isEditable
+    lastRenderContextRef.current = { tabId, isEditable }
+
     const renderPreview = async () => {
       try {
-        const htmlContent = await marked.parse(content)
-        if (viewRef.current) {
-          let sanitizedContent = DOMPurify.sanitize(htmlContent, {
-            USE_PROFILES: { html: true, mathMl: true, svg: true },
-            ADD_ATTR: ['class', 'style', 'target']
-          })
+        const sanitizedContent = await renderMarkdownToSanitizedHtml(content)
+        if (cancelled || !viewRef.current) return
 
-          // Replace default footnote emoji with Lucide icon
-          const lucideBackIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-corner-up-left inline-block ml-1 opacity-70 hover:opacity-100 transition-opacity translate-y-[2px]"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>`
-          sanitizedContent = sanitizedContent.replace(/&#8617;&#xFE0E;/g, lucideBackIcon).replace(/↩︎?/g, lucideBackIcon)
+        viewRef.current.innerHTML = sanitizedContent
 
-          viewRef.current.innerHTML = sanitizedContent
+        // Synchronously render all Mermaid diagrams using obsidianmd/pele
+        const mermaidCodes = viewRef.current.querySelectorAll('code.language-mermaid')
+        mermaidCodes.forEach((el, idx) => {
+          const code = el.textContent || ''
+          const parent = el.parentElement
+          if (!parent || parent.tagName !== 'PRE') return
 
-          const mermaidDivs = viewRef.current.querySelectorAll('code.language-mermaid')
-          for (let i = 0; i < mermaidDivs.length; i++) {
-            const el = mermaidDivs[i]
-            const code = el.textContent || ''
-            const parent = el.parentElement
-            if (parent && parent.tagName === 'PRE') {
-              const wrapper = document.createElement('div')
-              wrapper.className = 'mermaid flex justify-center my-6 overflow-x-auto bg-muted/30 rounded-xl p-6 border border-border shadow-sm'
-              wrapper.id = `mermaid-${Date.now()}-${i}`
-              parent.replaceWith(wrapper)
+          const wrapper = document.createElement('div')
+          wrapper.className = 'pele-diagram flex justify-center my-6 overflow-x-auto bg-muted/30 rounded-xl p-6 border border-border shadow-sm'
 
-              try {
-                const { svg } = await mermaid.render(wrapper.id + '-svg', code)
-                wrapper.innerHTML = svg
-              } catch (err) {
-                console.error("Mermaid render error", err)
-                wrapper.innerHTML = `<div class="text-destructive bg-destructive/5 p-4 rounded-lg border border-destructive/20 text-xs font-mono whitespace-pre-wrap">${err}</div>`
-              }
-            }
+          const res = renderPeleDiagram(code, `pele-${tabId.slice(0, 8)}-${idx}`)
+          if (res.ok) {
+            wrapper.innerHTML = res.svg
+          } else {
+            wrapper.innerHTML = `<div class="w-full text-destructive bg-destructive/5 p-4 rounded-lg border border-destructive/20 text-xs font-mono whitespace-pre-wrap"><div class="font-semibold mb-1">Diagram render error</div><div>${escapeHtml(res.error)}</div></div>`
           }
-        }
+          parent.replaceWith(wrapper)
+        })
+
+        // Inject hover Copy buttons into non-diagram code blocks
+        const preBlocks = viewRef.current.querySelectorAll('pre')
+        preBlocks.forEach((pre) => {
+          const codeEl = pre.querySelector('code')
+          if (!codeEl) return
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'code-copy-btn linen-ui-only'
+          btn.setAttribute('data-copy-ignore', 'true')
+          btn.setAttribute('title', 'Copy code')
+          btn.innerHTML = `${COPY_ICON_SVG}<span>Copy</span>`
+          btn.addEventListener('click', async (ev) => {
+            ev.preventDefault()
+            ev.stopPropagation()
+            const ok = await copyPlainTextToClipboard(codeEl.textContent || '')
+            if (ok) {
+              btn.setAttribute('data-copied', 'true')
+              btn.innerHTML = `${CHECK_ICON_SVG}<span>Copied</span>`
+              setTimeout(() => {
+                btn.removeAttribute('data-copied')
+                btn.innerHTML = `${COPY_ICON_SVG}<span>Copy</span>`
+              }, 1600)
+            }
+          })
+          pre.appendChild(btn)
+        })
       } catch (err) {
-        console.error("Markdown parse error", err)
+        console.error('Markdown parse error', err)
       }
     }
-    renderPreview()
-  }, [content, isEditable, isDark, isExporting])
+
+    if (immediate) {
+      void renderPreview()
+      return () => { cancelled = true }
+    }
+
+    const timer = setTimeout(() => { void renderPreview() }, PREVIEW_DEBOUNCE_MS)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [content, tabId, isEditable])
 
   // Handle anchor clicks (footnotes, headers, external links)
   useEffect(() => {
     const container = scrollContainerRef.current
     if (!container) return
-    
+
     const onClick = async (e: MouseEvent) => {
-      // Find the closest anchor tag
       const target = e.target as HTMLElement
       const anchor = target.closest('a')
       if (!anchor) return
 
       const href = anchor.getAttribute('href') || ''
 
-      // Case 1: External Links
       if (href.startsWith('http://') || href.startsWith('https://')) {
         e.preventDefault()
         e.stopPropagation()
         setLinkDialogUrl(href)
         return
-      } 
+      }
 
-      // Case 2: Internal Anchors (Footnotes, Table of Contents, Back-links)
       if (href.startsWith('#')) {
         e.preventDefault()
         e.stopPropagation()
-        
+
         const id = decodeURIComponent(href.slice(1))
-        
-        // Strategy: Try exact ID, then try finding an anchor with that name attribute
-        let element = viewRef.current?.querySelector(`[id="${id}"]`) as HTMLElement | null
+
+        let element = viewRef.current?.querySelector(`[id="${CSS.escape(id)}"]`) as HTMLElement | null
         if (!element) {
-          element = viewRef.current?.querySelector(`a[name="${id}"]`) as HTMLElement | null
+          element = viewRef.current?.querySelector(`a[name="${CSS.escape(id)}"]`) as HTMLElement | null
         }
-        
+
         if (element && scrollContainerRef.current && viewRef.current) {
           const scroller = scrollContainerRef.current
-          const content = viewRef.current
-          
-          // Use getBoundingClientRect for accuracy relative to the viewport
+          const body = viewRef.current
           const targetRect = element.getBoundingClientRect()
-          const contentRect = content.getBoundingClientRect()
-          
-          // relativeTop is the distance from the top of the content container to the element
+          const contentRect = body.getBoundingClientRect()
           const relativeTop = targetRect.top - contentRect.top
-          
+
           scroller.scrollTo({
-            top: relativeTop - 20, // Padding
+            top: relativeTop - 20,
             behavior: 'smooth'
           })
-          
-          // Optionally focus for accessibility
+
           element.focus({ preventScroll: true })
         }
-        return
       }
     }
 
-    // Capture phase listener to get ahead of any other handlers
     container.addEventListener('click', onClick, true)
     return () => container.removeEventListener('click', onClick, true)
   }, [content, isEditable])
@@ -422,9 +369,11 @@ ${cleanHtml}
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
       const nodes: Text[] = []
       let node: Text | null
-      while ((node = walker.nextNode() as Text | null)) nodes.push(node)
+      while ((node = walker.nextNode() as Text | null)) {
+        if (node.parentElement?.closest('[data-copy-ignore="true"], .pele-diagram')) continue
+        nodes.push(node)
+      }
 
-      // First pass: collect all matches in document order so occurrence indices match top-down
       const matchesPerNode: Array<{ node: Text; ranges: Array<{ start: number; end: number; occ: number }> }> = []
       let globalOcc = 0
       for (const n of nodes) {
@@ -440,7 +389,6 @@ ${cleanHtml}
       }
 
       let activeSpan: HTMLElement | null = null
-      // Second pass: wrap ranges back-to-front within each text node
       for (const { node: n, ranges } of matchesPerNode) {
         for (let i = ranges.length - 1; i >= 0; i--) {
           const { start, end, occ } = ranges[i]
@@ -581,24 +529,37 @@ ${cleanHtml}
             <>
               <button
                 onClick={() => updateSettings({ syncScroll: !settings.syncScroll })}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 ${
-                  settings.syncScroll 
-                    ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20' 
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
+                  settings.syncScroll
+                    ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
                     : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
                 }`}
-                title={settings.syncScroll ? "Disable Sync Scroll" : "Enable Sync Scroll"}
+                title={settings.syncScroll ? 'Disable Sync Scroll' : 'Enable Sync Scroll'}
               >
                 {settings.syncScroll ? <LinkIcon size={12} /> : <Unlink size={12} />}
                 Sync Scroll
               </button>
-              <div className="w-px h-4 bg-border mx-1 shrink-0"></div>
+              <div className="w-px h-4 bg-border mx-1 shrink-0" />
             </>
           )}
           {!isEditable && (
             <>
               <button
+                onClick={handleCopyFormatted}
+                disabled={isCopyingRich}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer disabled:opacity-60 ${
+                  copiedRich
+                    ? 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30'
+                    : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
+                }`}
+                title="Copy formatted content (preserves styling for Feishu, Lark, Docs)"
+              >
+                {copiedRich ? <Check size={12} /> : <Copy size={12} />}
+                {copiedRich ? 'Copied' : isCopyingRich ? 'Copying...' : 'Copy'}
+              </button>
+              <button
                 onClick={handleExportHTML}
-                className="px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border bg-muted text-muted-foreground border-border hover:bg-muted/80 shrink-0"
+                className="px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground shrink-0 cursor-pointer"
                 title="Export HTML"
               >
                 <FileDown size={12} />
@@ -606,7 +567,7 @@ ${cleanHtml}
               </button>
               <button
                 onClick={handleExportPDF}
-                className="px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border bg-muted text-muted-foreground border-border hover:bg-muted/80 shrink-0"
+                className="px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground shrink-0 cursor-pointer"
                 title="Export PDF"
               >
                 <Printer size={12} />
@@ -620,12 +581,12 @@ ${cleanHtml}
           <span className="text-[10px] text-muted-foreground/50 hidden sm:inline">Ctrl+E</span>
           <button
             onClick={() => isEditable ? setIsEditable(false) : requestEditMode()}
-            className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 ${
+            className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
               isEditable
                 ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
-                : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
+                : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
             }`}
-            title={isEditable ? "Lock preview (Ctrl+E)" : "Unlock to edit (Ctrl+E)"}
+            title={isEditable ? 'Lock preview (Ctrl+E)' : 'Unlock to edit (Ctrl+E)'}
           >
             {isEditable ? <Unlock size={12} /> : <Lock size={12} />}
             {isEditable ? 'Lock' : 'Edit'}
@@ -671,14 +632,6 @@ ${cleanHtml}
                 Edit Anyway
               </button>
             </div>
-          </div>
-        </div>
-      )}
-      {isExporting && (
-        <div className="loading-overlay fixed top-10 bottom-0 left-0 right-0 z-[200] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4 animate-in fade-in duration-150">
-          <div className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl p-8 flex flex-col items-center justify-center gap-4 animate-in zoom-in-95 duration-150">
-            <div className="w-8 h-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin"></div>
-            <p className="text-sm font-medium text-muted-foreground">Preparing document for print...</p>
           </div>
         </div>
       )}

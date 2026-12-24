@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useMemo, memo } from 'react'
+import { useCallback, useEffect, useRef, useMemo, memo, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import type { ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { markdown, markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown'
@@ -7,8 +7,10 @@ import { EditorView, Decoration, keymap } from '@codemirror/view'
 import { StateEffect, StateField } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { githubLight } from '@uiw/codemirror-theme-github'
+import { Copy, Check, WrapText } from 'lucide-react'
 import { useTabStore } from '../store/useTabStore'
 import type { TabData } from '../store/useTabStore'
+import { copyPlainTextToClipboard } from '../lib/richCopy'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 
 interface Props {
@@ -49,9 +51,26 @@ const findHighlightField = StateField.define({
 })
 
 function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
-  const { updateTabContent } = useTabStore()
+  const { updateTabContent, updateSettings } = useTabStore()
   const editorRef = useRef<ReactCodeMirrorRef>(null)
   const userTyping = useRef(false)
+  const [copied, setCopied] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleCopyMarkdown = useCallback(async () => {
+    const ok = await copyPlainTextToClipboard(tab.content)
+    if (ok) {
+      setCopied(true)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1800)
+    }
+  }, [tab.content])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
 
   const onChange = useCallback((value: string) => {
     userTyping.current = true
@@ -264,23 +283,61 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
   ], [sourceWrap, fontSize])
 
   return (
-    <div className="flex-1 overflow-auto h-full editor-container">
-      <CodeMirror
-        ref={editorRef}
-        value={tab.content}
-        height="100%"
-        extensions={extensions}
-        onChange={onChange}
-        theme={resolvedTheme === 'dark' ? oneDark : githubLight}
-        className="h-full font-mono"
-        basicSetup={{
-          lineNumbers: true,
-          foldGutter: true,
-          highlightActiveLine: true,
-          bracketMatching: true,
-          searchKeymap: false,
-        }}
-      />
+    <div className="flex flex-col h-full w-full overflow-hidden">
+      <div className="flex items-center justify-between gap-2 px-3 py-1 bg-muted/20 border-b border-border shrink-0 select-none no-print">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="w-2 h-2 rounded-full bg-primary/50" />
+          <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+            Source
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={() => updateSettings({ sourceWrap: !sourceWrap })}
+            className={`px-2 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
+              sourceWrap
+                ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
+                : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
+            }`}
+            title={sourceWrap ? 'Disable Word Wrap' : 'Enable Word Wrap'}
+          >
+            <WrapText size={12} />
+            Wrap
+          </button>
+          <button
+            onClick={handleCopyMarkdown}
+            className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer ${
+              copied
+                ? 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30'
+                : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
+            }`}
+            title="Copy raw Markdown to clipboard"
+          >
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-auto editor-container">
+        <CodeMirror
+          ref={editorRef}
+          value={tab.content}
+          height="100%"
+          extensions={extensions}
+          onChange={onChange}
+          theme={resolvedTheme === 'dark' ? oneDark : githubLight}
+          className="h-full font-mono"
+          basicSetup={{
+            lineNumbers: true,
+            foldGutter: true,
+            highlightActiveLine: true,
+            bracketMatching: true,
+            searchKeymap: false,
+          }}
+        />
+      </div>
     </div>
   )
 }
