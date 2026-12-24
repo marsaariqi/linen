@@ -9,6 +9,9 @@
     "core:default",
     "core:window:allow-destroy",
     "core:window:allow-set-title",
+    "updater:default",
+    "process:default",
+    "process:allow-restart",
     "fs:default",
     "dialog:default",
     {

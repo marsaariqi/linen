@@ -46,9 +46,19 @@ The workflow uses [tauri-action](https://github.com/tauri-apps/tauri-action) whi
 - Creates a GitHub Release with the artifacts
 - Attaches `.msi` (Windows), `.dmg` (macOS), `.deb` (Linux)
 
-## Version & Update Check
+## Version & In-App Auto-Updater
 
-The **Settings → Check for Updates** button fetches the latest release tag from `https://api.github.com/repos/marsaariqi/linen/releases/latest` and compares it with the build-time `__APP_VERSION__` (from `package.json`). No auto-update plugin is used — the user decides whether to download the new version. As long as the GitHub Release has the correct `tag_name` (e.g. `v0.2.0`), the check will work automatically after each release.
+Linen uses **`tauri-plugin-updater`** + **`tauri-plugin-process`** to download, cryptographically verify, install, and relaunch signed updates directly from GitHub Releases (`latest.json`).
+
+### One-Time Signing Secret Setup (GitHub Actions)
+
+1. The public key is committed in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
+2. Add the matching private key as a GitHub Repository Secret under **Settings → Secrets and variables → Actions**:
+   - `TAURI_SIGNING_PRIVATE_KEY`: full contents of your local `~/.tauri/linen.key` file
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: password if one was set (leave empty if none)
+3. On every `v*` tag push, `tauri-apps/tauri-action` automatically signs the release artifacts and publishes `latest.json` alongside `.exe`, `.msi`, `.dmg`, and `.deb`.
+
+If `latest.json` is unavailable (e.g. dev mode or an unsigned release), **Settings → Check for Updates** gracefully falls back to checking the GitHub Releases API and opening the release page manually.
 
 ## Manual Release (without CI)
 

@@ -64,23 +64,26 @@ pub fn run() {
 
   #[cfg(desktop)]
   {
-    builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-      let paths = extract_supported_file_paths(&args, Some(&cwd));
-      if !paths.is_empty() {
-        let _ = app.emit("open-files", paths);
-      }
-      if let Some(main) = app.get_webview_window("main") {
-        let _ = main.unminimize();
-        let _ = main.show();
-        let _ = main.set_focus();
-      }
-    }));
+    builder = builder
+      .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        let paths = extract_supported_file_paths(&args, Some(&cwd));
+        if !paths.is_empty() {
+          let _ = app.emit("open-files", paths);
+        }
+        if let Some(main) = app.get_webview_window("main") {
+          let _ = main.unminimize();
+          let _ = main.show();
+          let _ = main.set_focus();
+        }
+      }))
+      .plugin(tauri_plugin_updater::Builder::new().build());
   }
 
   builder
     .plugin(tauri_plugin_fs::init())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
+    .plugin(tauri_plugin_process::init())
     .invoke_handler(tauri::generate_handler![close_splashscreen, get_startup_files])
     .setup(|app| {
       if cfg!(debug_assertions) {

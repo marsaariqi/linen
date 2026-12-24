@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTabStore } from '../store/useTabStore'
 import type { AppSettings } from '../store/useTabStore'
 import { THEMES } from '../lib/themes'
+import { flushSession } from '../lib/storage'
 import { appDataDir, join } from '@tauri-apps/api/path'
 import { exists } from '@tauri-apps/plugin-fs'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
-import { X, RefreshCw, FolderOpen, ExternalLink, Monitor, Sun, Moon, Check } from 'lucide-react'
+import { check } from '@tauri-apps/plugin-updater'
+import type { Update } from '@tauri-apps/plugin-updater'
+import { relaunch } from '@tauri-apps/plugin-process'
+import { X, RefreshCw, FolderOpen, ExternalLink, Monitor, Sun, Moon, Check, Download } from 'lucide-react'
 import { cn } from '../lib/utils'
 
 interface Props {
@@ -15,22 +19,56 @@ interface Props {
 export default function SettingsPanel({ onClose }: Props) {
   const { settings, updateSettings } = useTabStore()
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [installingUpdate, setInstallingUpdate] = useState(false)
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null)
   const [updateMessage, setUpdateMessage] = useState('')
   const [updateUrl, setUpdateUrl] = useState('')
+  const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null)
+  const availableUpdateRef = useRef<Update | null>(null)
 
   const lightThemes = THEMES.filter(t => t.mode === 'light')
   const darkThemes = THEMES.filter(t => t.mode === 'dark')
+
+  useEffect(() => {
+    return () => {
+      void availableUpdateRef.current?.close()
+    }
+  }, [])
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true)
     setUpdateMessage('')
     setUpdateUrl('')
+    setDownloadProgress(null)
+    if (availableUpdateRef.current) {
+      await availableUpdateRef.current.close().catch(() => {})
+      availableUpdateRef.current = null
+      setAvailableUpdate(null)
+    }
+
+    const current = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0'
+
+    // Primary: native Tauri in-app updater (signed latest.json on GitHub Releases)
+    try {
+      const update = await check()
+      if (update) {
+        availableUpdateRef.current = update
+        setAvailableUpdate(update)
+        setUpdateMessage(`v${update.version} available (current v${current})`)
+      } else {
+        setUpdateMessage('You are on the latest version.')
+      }
+      setCheckingUpdate(false)
+      return
+    } catch {
+      // Fallback: GitHub Releases API (e.g. dev mode or release without latest.json)
+    }
+
     try {
       const res = await fetch('https://api.github.com/repos/marsaariqi/linen/releases/latest')
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json() as { tag_name?: string; html_url?: string }
       const latest = data.tag_name?.replace(/^v/, '') ?? null
-      const current = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0'
       if (latest && latest !== current) {
         setUpdateMessage(`v${latest} available (current v${current})`)
         setUpdateUrl(data.html_url ?? `https://github.com/marsaariqi/linen/releases/latest`)
@@ -41,6 +79,44 @@ export default function SettingsPanel({ onClose }: Props) {
       setUpdateMessage('Could not check for updates. Try again later.')
     }
     setCheckingUpdate(false)
+  }
+
+  const handleInstallUpdate = async () => {
+    const update = availableUpdateRef.current
+    if (!update || installingUpdate) return
+
+    setInstallingUpdate(true)
+    setDownloadProgress(0)
+    try {
+      // Flush all pending tab & session changes to disk before installer closes/restarts Linen
+      await flushSession()
+
+      let contentLength = 0
+      let downloaded = 0
+      await update.downloadAndInstall((event) => {
+        if (event.event === 'Started') {
+          contentLength = event.data.contentLength ?? 0
+          setDownloadProgress(0)
+        } else if (event.event === 'Progress') {
+          downloaded += event.data.chunkLength
+          if (contentLength > 0) {
+            setDownloadProgress(Math.min(100, Math.round((downloaded / contentLength) * 100)))
+          }
+        } else if (event.event === 'Finished') {
+          setDownloadProgress(100)
+        }
+      })
+
+      availableUpdateRef.current = null
+      setAvailableUpdate(null)
+      await relaunch()
+    } catch (e) {
+      console.error('Failed to download/install update', e)
+      setUpdateMessage('In-app update failed. You can download it manually from GitHub.')
+      setUpdateUrl(`https://github.com/marsaariqi/linen/releases/latest`)
+      setDownloadProgress(null)
+      setInstallingUpdate(false)
+    }
   }
 
   const handleOpenRelease = async () => {
@@ -298,7 +374,7 @@ export default function SettingsPanel({ onClose }: Props) {
               <div className="flex flex-col gap-3 pt-4 border-t border-border">
                 <button
                   onClick={handleCheckUpdate}
-                  disabled={checkingUpdate}
+                  disabled={checkingUpdate || installingUpdate}
                   className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/80 transition-colors disabled:opacity-50 text-sm font-medium cursor-pointer shadow-sm border border-border"
                 >
                   <RefreshCw size={16} className={checkingUpdate ? 'animate-spin' : ''} />
@@ -312,11 +388,35 @@ export default function SettingsPanel({ onClose }: Props) {
                   Open App Folder
                 </button>
                 {updateMessage && (
-                  <div className={`text-sm text-center font-medium ${updateUrl ? 'text-amber-600 dark:text-amber-400' : 'text-success'}`}>
+                  <div className={`text-sm text-center font-medium ${(updateUrl || availableUpdate) ? 'text-amber-600 dark:text-amber-400' : 'text-success'}`}>
                     {updateMessage}
                   </div>
                 )}
-                {updateUrl && (
+                {availableUpdate && (
+                  <div className="space-y-2">
+                    <button
+                      onClick={() => void handleInstallUpdate()}
+                      disabled={installingUpdate}
+                      className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-colors disabled:opacity-60 text-sm font-medium cursor-pointer shadow-sm"
+                    >
+                      <Download size={16} className={installingUpdate ? 'animate-bounce' : ''} />
+                      {installingUpdate
+                        ? downloadProgress !== null
+                          ? `Downloading & Installing (${downloadProgress}%)...`
+                          : 'Downloading & Installing...'
+                        : `Download & Install v${availableUpdate.version}`}
+                    </button>
+                    {installingUpdate && downloadProgress !== null && (
+                      <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-primary transition-all duration-150"
+                          style={{ width: `${downloadProgress}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {updateUrl && !availableUpdate && (
                   <button
                     onClick={handleOpenRelease}
                     className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-colors text-sm font-medium cursor-pointer shadow-sm"

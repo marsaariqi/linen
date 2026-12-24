@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.1 (2026-12-24)
+
+### New Features
+
+- **In-App Auto-Updater**:
+  - Integrated Tauri 2's official `tauri-plugin-updater` and `tauri-plugin-process` with cryptographically signed GitHub Releases (`latest.json`).
+  - **Settings → Check for Updates** now offers a one-click **Download & Install** button with a live download progress bar, automatically flushing your session to disk before installing and relaunching Linen with all open and unsaved tabs preserved.
+  - Keeps a graceful fallback to the GitHub Releases API in dev mode or for unsigned releases.
+
 ## v0.3.0 (2026-12-24)
 
 ### Major Overhaul & New Features
