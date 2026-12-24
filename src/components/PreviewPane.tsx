@@ -9,6 +9,7 @@ import {
   copyPlainTextToClipboard,
   copyRichElementToClipboard,
 } from '../lib/richCopy'
+import { resolveMarkdownImageSrc } from '../lib/imageAssets'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 import { Lock, Unlock, FileDown, Printer, Link as LinkIcon, Unlink, Copy, Check } from 'lucide-react'
 import LivePreviewEditor from './LivePreviewEditor'
@@ -47,6 +48,7 @@ export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }:
   })
 
   const currentTab = tabs.find(t => t.id === tabId)
+  const currentFilePath = currentTab?.filePath ?? null
   const defaultFileName = currentTab?.title ? currentTab.title.replace(/\.[^/.]+$/, '') : 'export'
 
   const toggleEditMode = useCallback(() => {
@@ -216,6 +218,16 @@ ${cleanHtml}
 
         viewRef.current.innerHTML = sanitizedContent
 
+        // Resolve local relative/absolute image paths via Tauri asset protocol
+        viewRef.current.querySelectorAll('img').forEach((img) => {
+          const rawSrc = img.getAttribute('src')
+          if (!rawSrc) return
+          const resolved = resolveMarkdownImageSrc(rawSrc, currentFilePath)
+          if (resolved !== rawSrc) {
+            img.setAttribute('src', resolved)
+          }
+        })
+
         // Synchronously render all Mermaid diagrams using obsidianmd/pele
         const mermaidCodes = viewRef.current.querySelectorAll('code.language-mermaid')
         mermaidCodes.forEach((el, idx) => {
@@ -276,7 +288,7 @@ ${cleanHtml}
       cancelled = true
       clearTimeout(timer)
     }
-  }, [content, tabId, isEditable])
+  }, [content, tabId, isEditable, currentFilePath])
 
   // Handle anchor clicks (footnotes, headers, external links)
   useEffect(() => {
@@ -585,6 +597,7 @@ ${cleanHtml}
         <LivePreviewEditor
           content={content}
           tabId={tabId}
+          filePath={currentFilePath}
           resolvedTheme={resolvedTheme}
           fontSize={fontSize}
           onContentChange={handleLivePreviewChange}

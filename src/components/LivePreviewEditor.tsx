@@ -8,6 +8,7 @@ import { StateEffect, StateField } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { githubLight } from '@uiw/codemirror-theme-github'
 import { createLivePreviewExtensions } from '../lib/livePreview'
+import { resolveMarkdownImageSrc, savePastedImage } from '../lib/imageAssets'
 import { useTabStore } from '../store/useTabStore'
 import LiveFormattingToolbar from './LiveFormattingToolbar'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
@@ -15,11 +16,11 @@ import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } fr
 interface Props {
   content: string
   tabId: string
+  filePath: string | null
   resolvedTheme: 'light' | 'dark' | 'cat'
   fontSize: number
   onContentChange: (markdown: string) => void
   onOpenExternalLink: (url: string) => void
-  resolveImageUrl?: (src: string) => string
 }
 
 const setLiveFindHighlights = StateEffect.define<{
@@ -55,11 +56,11 @@ let liveSyncTimer: ReturnType<typeof setTimeout> | null = null
 export default function LivePreviewEditor({
   content,
   tabId,
+  filePath,
   resolvedTheme,
   fontSize,
   onContentChange,
   onOpenExternalLink,
-  resolveImageUrl,
 }: Props) {
   const editorRef = useRef<ReactCodeMirrorRef>(null)
   const [editorView, setEditorView] = useState<EditorView | null>(null)
@@ -93,7 +94,7 @@ export default function LivePreviewEditor({
     requestAnimationFrame(() => { view.scrollDOM.scrollTop = st })
   }, [content])
 
-  // Handle clipboard image paste
+  // Handle clipboard image paste (saves to ./assets/ or temp-images)
   useEffect(() => {
     if (!editorView) return
     const dom = editorView.dom
@@ -108,19 +109,16 @@ export default function LivePreviewEditor({
       e.stopPropagation()
       const file = imgItem.getAsFile()
       if (!file) return
-      const reader = new FileReader()
-      reader.onload = () => {
-        const url = reader.result as string
+      void savePastedImage(file, filePath).then((imagePath) => {
         const cv = editorRef.current?.view
-        if (cv) {
-          cv.dispatch(cv.state.replaceSelection(`![image](${url})`))
+        if (cv && imagePath) {
+          cv.dispatch(cv.state.replaceSelection(`![image](${imagePath})`))
         }
-      }
-      reader.readAsDataURL(file)
+      })
     }
     dom.addEventListener('paste', handlePaste)
     return () => dom.removeEventListener('paste', handlePaste)
-  }, [editorView, tabId])
+  }, [editorView, tabId, filePath])
 
   // Heading scroll, sync scroll, and CodeMirror-native find highlights
   useEffect(() => {
@@ -248,7 +246,7 @@ export default function LivePreviewEditor({
     liveFindHighlightField,
     ...createLivePreviewExtensions({
       onOpenExternalLink,
-      resolveImageUrl,
+      resolveImageUrl: (src) => resolveMarkdownImageSrc(src, filePath),
       onOpenLinkDialog: () => setShowLinkDialog(true),
     }),
     EditorView.theme({
@@ -269,7 +267,7 @@ export default function LivePreviewEditor({
         window.dispatchEvent(new CustomEvent('sync-scroll', { detail: { source: 'preview', percentage } }))
       },
     }),
-  ], [fontSize, onOpenExternalLink, resolveImageUrl])
+  ], [fontSize, onOpenExternalLink, filePath])
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">

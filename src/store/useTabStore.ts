@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { loadSession, saveSession, flushSession } from '../lib/storage'
-import { writeTextFile, readTextFile } from '@tauri-apps/plugin-fs'
+import { writeTextFile, readTextFile, stat } from '@tauri-apps/plugin-fs'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { basename } from '@tauri-apps/api/path'
+import { migrateTempImagesOnSave } from '../lib/imageAssets'
 import welcomeContent from '../Welcome.md?raw'
 
 export interface TabData {
@@ -13,6 +14,8 @@ export interface TabData {
   filePath: string | null
   isActive: boolean
   isDirty: number
+  lastModifiedMs?: number
+  externallyModified?: boolean
 }
 
 export interface AppSettings {
@@ -35,12 +38,15 @@ export type PendingCloseRequest =
 export interface SessionData {
   settings: AppSettings
   openTabs: TabData[]
+  recentFiles?: string[]
+  workspaceDir?: string | null
 }
 
 export const SUPPORTED_TEXT_EXTENSIONS = ['md', 'markdown', 'mdx', 'txt']
 export const MIN_FONT_SIZE = 10
 export const MAX_FONT_SIZE = 32
 export const DEFAULT_FONT_SIZE = 14
+export const MAX_RECENT_FILES = 10
 
 export function clampFontSize(size: number): number {
   return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size)))
@@ -84,11 +90,28 @@ function normalizePathForCompare(p: string): string {
   return isWindows ? normalized.toLowerCase() : normalized
 }
 
+function pushRecentPath(recentFiles: string[], filePath: string): string[] {
+  const key = normalizePathForCompare(filePath)
+  const filtered = recentFiles.filter(p => normalizePathForCompare(p) !== key)
+  return [filePath, ...filtered].slice(0, MAX_RECENT_FILES)
+}
+
+async function getFileMtimeMs(filePath: string): Promise<number | undefined> {
+  try {
+    const info = await stat(filePath)
+    return info.mtime ? info.mtime.getTime() : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const openingPaths = new Set<string>()
 
 interface TabStoreState {
   tabs: TabData[]
   settings: AppSettings
+  recentFiles: string[]
+  workspaceDir: string | null
   isLoaded: boolean
   previewEditMode: boolean
   pendingClose: PendingCloseRequest | null
@@ -115,6 +138,12 @@ interface TabStoreState {
   openFilePath: (path: string) => Promise<boolean>
   revealInExplorer: (id: string) => Promise<void>
   setPreviewEditMode: (mode: boolean) => void
+  setWorkspaceDir: (dir: string | null) => void
+  clearRecentFiles: () => void
+  removeRecentFile: (path: string) => void
+  checkExternalChanges: (tabId?: string) => Promise<void>
+  reloadTabFromDisk: (id: string) => Promise<boolean>
+  dismissExternalChange: (id: string) => Promise<void>
 }
 
 async function destroyNativeWindow() {
@@ -126,9 +155,33 @@ async function destroyNativeWindow() {
   }
 }
 
+function buildSessionSnapshot(state: {
+  settings: AppSettings
+  tabs: TabData[]
+  recentFiles: string[]
+  workspaceDir: string | null
+}): SessionData {
+  return {
+    settings: state.settings,
+    openTabs: state.tabs.map((tab) => ({
+      id: tab.id,
+      title: tab.title,
+      content: tab.content,
+      filePath: tab.filePath,
+      isActive: tab.isActive,
+      isDirty: tab.isDirty,
+      lastModifiedMs: tab.lastModifiedMs,
+    })),
+    recentFiles: state.recentFiles,
+    workspaceDir: state.workspaceDir,
+  }
+}
+
 export const useTabStore = create<TabStoreState>((set, get) => ({
   tabs: [],
   settings: defaultSettings,
+  recentFiles: [],
+  workspaceDir: null,
   isLoaded: false,
   previewEditMode: false,
   pendingClose: null,
@@ -137,7 +190,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     set((state) => {
       const tabs = [...deactivateAll(state.tabs), createBlankTab()]
       const settings = state.settings.viewMode === 'preview' ? { ...state.settings, viewMode: 'source' as const } : state.settings
-      saveSession({ settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, settings, tabs }))
       return { tabs, settings }
     })
   },
@@ -154,23 +207,34 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
 
     openingPaths.add(key)
     try {
-      const content = await readTextFile(filePath)
-      const fileName = await basename(filePath)
+      const [content, fileName, lastModifiedMs] = await Promise.all([
+        readTextFile(filePath),
+        basename(filePath),
+        getFileMtimeMs(filePath),
+      ])
 
       set((state) => {
+        const recentFiles = pushRecentPath(state.recentFiles, filePath)
         const already = state.tabs.find(t => t.filePath && normalizePathForCompare(t.filePath) === key)
         if (already) {
           const tabs = state.tabs.map(t => ({ ...t, isActive: t.id === already.id }))
-          saveSession({ settings: state.settings, openTabs: tabs })
-          return { tabs }
+          saveSession(buildSessionSnapshot({ ...state, tabs, recentFiles }))
+          return { tabs, recentFiles }
         }
 
         const tabs = [
           ...deactivateAll(state.tabs),
-          createBlankTab({ title: fileName, content, filePath, isDirty: 0 })
+          createBlankTab({
+            title: fileName,
+            content,
+            filePath,
+            isDirty: 0,
+            lastModifiedMs,
+            externallyModified: false,
+          })
         ]
-        saveSession({ settings: state.settings, openTabs: tabs })
-        return { tabs }
+        saveSession(buildSessionSnapshot({ ...state, tabs, recentFiles }))
+        return { tabs, recentFiles }
       })
       return true
     } catch (e) {
@@ -218,7 +282,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
       if (tabs.length === 0 && state.settings.showWelcome) {
         tabs = [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })]
       }
-      saveSession({ settings: state.settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
       return { tabs }
     })
     return true
@@ -230,7 +294,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
       const tabs = state.settings.showWelcome
         ? [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })]
         : []
-      saveSession({ settings: state.settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
       return { tabs }
     })
     return true
@@ -240,7 +304,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     if (!force && get().tabs.some(t => t.id !== id && t.isDirty === 1)) return false
     set((state) => {
       const tabs = state.tabs.filter(t => t.id === id).map(t => ({ ...t, isActive: true }))
-      saveSession({ settings: state.settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
       return { tabs }
     })
     return true
@@ -268,9 +332,9 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
   },
 
   requestCloseWindow: async () => {
-    const { settings, tabs } = get()
-    await flushSession({ settings, openTabs: tabs })
-    if (!settings.restoreLastSession && tabs.some(t => t.isDirty === 1)) {
+    const state = get()
+    await flushSession(buildSessionSnapshot(state))
+    if (!state.settings.restoreLastSession && state.tabs.some(t => t.isDirty === 1)) {
       set({ pendingClose: { type: 'window' } })
       return false
     }
@@ -291,8 +355,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     } else if (req.type === 'all') {
       get().closeAll(true)
     } else if (req.type === 'window') {
-      const { settings, tabs } = get()
-      await flushSession({ settings, openTabs: tabs })
+      await flushSession(buildSessionSnapshot(get()))
       await destroyNativeWindow()
     }
   },
@@ -316,7 +379,6 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     for (const tab of dirtyTabs) {
       const saved = await get().saveTab(tab.id)
       if (!saved) {
-        // User cancelled a save dialog: stop immediately and never discard unsaved tabs
         return false
       }
     }
@@ -327,8 +389,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
     } else if (req.type === 'all') {
       get().closeAll(true)
     } else if (req.type === 'window') {
-      const { settings, tabs } = get()
-      await flushSession({ settings, openTabs: tabs })
+      await flushSession(buildSessionSnapshot(get()))
       await destroyNativeWindow()
     }
     return true
@@ -337,7 +398,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
   updateTabContent: (id, content) => {
     set((state) => {
       const tabs = state.tabs.map(t => t.id === id ? { ...t, content, isDirty: 1 } : t)
-      saveSession({ settings: state.settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
       return { tabs }
     })
   },
@@ -345,7 +406,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
   setActiveTab: (id) => {
     set((state) => {
       const tabs = state.tabs.map(t => ({ ...t, isActive: t.id === id }))
-      saveSession({ settings: state.settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
       return { tabs }
     })
   },
@@ -364,7 +425,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
       const tabs = [...state.tabs]
       const [moved] = tabs.splice(fromIndex, 1)
       tabs.splice(toIndex, 0, moved)
-      saveSession({ settings: state.settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, tabs }))
       return { tabs }
     })
   },
@@ -391,7 +452,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
         }
       }
 
-      saveSession({ settings, openTabs: tabs })
+      saveSession(buildSessionSnapshot({ ...state, settings, tabs }))
       return { settings, tabs }
     })
   },
@@ -408,12 +469,29 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
         })
       }
       if (path) {
-        await writeTextFile(path, tab.content)
-        const fileName = await basename(path)
+        const migratedContent = await migrateTempImagesOnSave(tab.content, path)
+        await writeTextFile(path, migratedContent)
+        const [fileName, lastModifiedMs] = await Promise.all([
+          basename(path),
+          getFileMtimeMs(path),
+        ])
         set((state) => {
-          const tabs = state.tabs.map(t => t.id === id ? { ...t, filePath: path, title: fileName, isDirty: 0 } : t)
-          flushSession({ settings: state.settings, openTabs: tabs })
-          return { tabs }
+          const tabs = state.tabs.map(t =>
+            t.id === id
+              ? {
+                  ...t,
+                  content: migratedContent,
+                  filePath: path,
+                  title: fileName,
+                  isDirty: 0,
+                  lastModifiedMs,
+                  externallyModified: false,
+                }
+              : t
+          )
+          const recentFiles = pushRecentPath(state.recentFiles, path)
+          flushSession(buildSessionSnapshot({ ...state, tabs, recentFiles }))
+          return { tabs, recentFiles }
         })
         return true
       }
@@ -432,12 +510,29 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
         defaultPath: tab.filePath || tab.title
       })
       if (path) {
-        await writeTextFile(path, tab.content)
-        const fileName = await basename(path)
+        const migratedContent = await migrateTempImagesOnSave(tab.content, path)
+        await writeTextFile(path, migratedContent)
+        const [fileName, lastModifiedMs] = await Promise.all([
+          basename(path),
+          getFileMtimeMs(path),
+        ])
         set((state) => {
-          const tabs = state.tabs.map(t => t.id === id ? { ...t, filePath: path, title: fileName, isDirty: 0 } : t)
-          flushSession({ settings: state.settings, openTabs: tabs })
-          return { tabs }
+          const tabs = state.tabs.map(t =>
+            t.id === id
+              ? {
+                  ...t,
+                  content: migratedContent,
+                  filePath: path,
+                  title: fileName,
+                  isDirty: 0,
+                  lastModifiedMs,
+                  externallyModified: false,
+                }
+              : t
+          )
+          const recentFiles = pushRecentPath(state.recentFiles, path)
+          flushSession(buildSessionSnapshot({ ...state, tabs, recentFiles }))
+          return { tabs, recentFiles }
         })
         return true
       }
@@ -476,7 +571,12 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
           ? session.openTabs
           : (settings.showWelcome ? [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })] : [])
 
-        set({ settings, tabs, isLoaded: true })
+        const recentFiles = Array.isArray(session.recentFiles)
+          ? session.recentFiles.slice(0, MAX_RECENT_FILES)
+          : []
+        const workspaceDir = typeof session.workspaceDir === 'string' ? session.workspaceDir : null
+
+        set({ settings, tabs, recentFiles, workspaceDir, isLoaded: true })
       } else {
         const tabs = defaultSettings.showWelcome ? [createBlankTab({ title: 'Welcome.md', content: welcomeContent, isDirty: 0 })] : []
         set({ tabs, isLoaded: true })
@@ -488,4 +588,90 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
   },
 
   setPreviewEditMode: (mode) => set({ previewEditMode: mode }),
+
+  setWorkspaceDir: (dir) => {
+    set((state) => {
+      saveSession(buildSessionSnapshot({ ...state, workspaceDir: dir }))
+      return { workspaceDir: dir }
+    })
+  },
+
+  clearRecentFiles: () => {
+    set((state) => {
+      saveSession(buildSessionSnapshot({ ...state, recentFiles: [] }))
+      return { recentFiles: [] }
+    })
+  },
+
+  removeRecentFile: (filePath) => {
+    set((state) => {
+      const key = normalizePathForCompare(filePath)
+      const recentFiles = state.recentFiles.filter(p => normalizePathForCompare(p) !== key)
+      saveSession(buildSessionSnapshot({ ...state, recentFiles }))
+      return { recentFiles }
+    })
+  },
+
+  checkExternalChanges: async (tabId) => {
+    const targets = tabId
+      ? get().tabs.filter(t => t.id === tabId && t.filePath)
+      : get().tabs.filter(t => t.isActive && t.filePath)
+
+    for (const tab of targets) {
+      if (!tab.filePath) continue
+      const diskMtime = await getFileMtimeMs(tab.filePath)
+      if (!diskMtime) continue
+
+      if (!tab.lastModifiedMs) {
+        // Seed mtime for legacy restored tabs without triggering a false alarm
+        set((state) => ({
+          tabs: state.tabs.map(t => t.id === tab.id ? { ...t, lastModifiedMs: diskMtime } : t)
+        }))
+        continue
+      }
+
+      if (diskMtime > tab.lastModifiedMs + 1000 && !tab.externallyModified) {
+        set((state) => ({
+          tabs: state.tabs.map(t => t.id === tab.id ? { ...t, externallyModified: true } : t)
+        }))
+      }
+    }
+  },
+
+  reloadTabFromDisk: async (id) => {
+    const tab = get().tabs.find(t => t.id === id)
+    if (!tab?.filePath) return false
+    try {
+      const [content, lastModifiedMs] = await Promise.all([
+        readTextFile(tab.filePath),
+        getFileMtimeMs(tab.filePath),
+      ])
+      set((state) => {
+        const tabs = state.tabs.map(t =>
+          t.id === id
+            ? { ...t, content, isDirty: 0, lastModifiedMs, externallyModified: false }
+            : t
+        )
+        saveSession(buildSessionSnapshot({ ...state, tabs }))
+        return { tabs }
+      })
+      return true
+    } catch (e) {
+      console.error('Failed to reload tab from disk', e)
+      return false
+    }
+  },
+
+  dismissExternalChange: async (id) => {
+    const tab = get().tabs.find(t => t.id === id)
+    if (!tab?.filePath) return
+    const diskMtime = await getFileMtimeMs(tab.filePath)
+    set((state) => ({
+      tabs: state.tabs.map(t =>
+        t.id === id
+          ? { ...t, externallyModified: false, lastModifiedMs: diskMtime ?? t.lastModifiedMs }
+          : t
+      )
+    }))
+  },
 }))

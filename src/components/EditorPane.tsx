@@ -11,6 +11,7 @@ import { Copy, Check, WrapText, Sparkles } from 'lucide-react'
 import { useTabStore } from '../store/useTabStore'
 import type { TabData } from '../store/useTabStore'
 import { copyPlainTextToClipboard } from '../lib/richCopy'
+import { resolveMarkdownImageSrc, savePastedImage } from '../lib/imageAssets'
 import { createLivePreviewExtensions, toggleInlineWrap } from '../lib/livePreview'
 import ExternalLinkDialog from './ExternalLinkDialog'
 import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
@@ -230,7 +231,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
     }
   }, [])
 
-  // Handle image paste in source editor
+  // Handle image paste in source editor (saves to ./assets/ or temp-images)
   useEffect(() => {
     const view = editorRef.current?.view
     if (!view) return
@@ -246,19 +247,16 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
       e.stopPropagation()
       const file = imgItem.getAsFile()
       if (!file) return
-      const reader = new FileReader()
-      reader.onload = () => {
-        const url = reader.result as string
+      void savePastedImage(file, tab.filePath).then((imagePath) => {
         const cv = editorRef.current?.view
-        if (cv) {
-          cv.dispatch(cv.state.replaceSelection(`![image](${url})`))
+        if (cv && imagePath) {
+          cv.dispatch(cv.state.replaceSelection(`![image](${imagePath})`))
         }
-      }
-      reader.readAsDataURL(file)
+      })
     }
     dom.addEventListener('paste', handlePaste)
     return () => dom.removeEventListener('paste', handlePaste)
-  }, [tab.id])
+  }, [tab.id, tab.filePath])
 
   const extensions = useMemo(() => [
     markdown({ base: markdownLanguage, codeLanguages: languages }),
@@ -271,6 +269,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
     ...(editorLivePreview
       ? createLivePreviewExtensions({
           onOpenExternalLink: (url) => setLinkDialogUrl(url),
+          resolveImageUrl: (src) => resolveMarkdownImageSrc(src, tab.filePath),
         })
       : sourceWrap
         ? [EditorView.lineWrapping]
@@ -305,7 +304,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
         window.dispatchEvent(new CustomEvent('sync-scroll', { detail: { source: 'editor', percentage } }))
       }
     }),
-  ], [sourceWrap, editorLivePreview, fontSize])
+  ], [sourceWrap, editorLivePreview, fontSize, tab.filePath])
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
@@ -392,6 +391,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
 export default memo(EditorPane, (prev, next) =>
   prev.tab.content === next.tab.content &&
   prev.tab.id === next.tab.id &&
+  prev.tab.filePath === next.tab.filePath &&
   prev.resolvedTheme === next.resolvedTheme &&
   prev.sourceWrap === next.sourceWrap &&
   prev.fontSize === next.fontSize

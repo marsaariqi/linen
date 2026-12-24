@@ -22,6 +22,7 @@ import {
   Save,
   Plus,
   FileText,
+  RefreshCw,
 } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
@@ -40,6 +41,8 @@ function App() {
     saveTab,
     addTab,
     previewEditMode,
+    reloadTabFromDisk,
+    dismissExternalChange,
   } = useTabStore();
   const [showSettings, setShowSettings] = useState(false);
   const [showTabOverview, setShowTabOverview] = useState(false);
@@ -66,12 +69,50 @@ function App() {
   useEffect(() => {
     if (isLoaded) {
       import("@tauri-apps/api/core")
-        .then(({ invoke }) => {
+        .then(async ({ invoke }) => {
           invoke("close_splashscreen").catch(console.error);
+          try {
+            const startupFiles = await invoke<string[]>("get_startup_files");
+            for (const filePath of startupFiles) {
+              await useTabStore.getState().openFilePath(filePath);
+            }
+          } catch {
+            // Running in web-only mode
+          }
         })
         .catch(() => {});
     }
   }, [isLoaded]);
+
+  // Listen for single-instance "open-files" events & external disk changes on window focus
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let isMounted = true;
+
+    import("@tauri-apps/api/event")
+      .then(({ listen }) => {
+        listen<string[]>("open-files", async (event) => {
+          for (const path of event.payload) {
+            await useTabStore.getState().openFilePath(path);
+          }
+        }).then((u) => {
+          if (isMounted) unlisten = u;
+          else u();
+        });
+      })
+      .catch(() => {});
+
+    const onWindowFocus = () => {
+      void useTabStore.getState().checkExternalChanges();
+    };
+    window.addEventListener("focus", onWindowFocus);
+
+    return () => {
+      isMounted = false;
+      if (unlisten) unlisten();
+      window.removeEventListener("focus", onWindowFocus);
+    };
+  }, []);
 
   const resolvedTheme =
     settings.theme === "system" ? (osDark ? "dark" : "light") : settings.theme;
@@ -413,6 +454,31 @@ function App() {
               showReplace={findBarMode === "replace"}
               onToggleReplace={(show) => setFindBarMode(show ? "replace" : "find")}
             />
+          )}
+
+          {activeTab?.externallyModified && (
+            <div className="flex items-center justify-between gap-3 px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 text-xs text-foreground shrink-0 no-print">
+              <div className="flex items-center gap-2 min-w-0">
+                <RefreshCw size={13} className="text-amber-500 shrink-0" />
+                <span className="truncate">
+                  <strong>{activeTab.title}</strong> was modified on disk outside Linen.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => void reloadTabFromDisk(activeTab.id)}
+                  className="px-2.5 py-1 rounded-md bg-amber-500 text-white font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  Reload from Disk
+                </button>
+                <button
+                  onClick={() => void dismissExternalChange(activeTab.id)}
+                  className="px-2.5 py-1 rounded-md border border-border bg-background hover:bg-muted font-medium transition-colors cursor-pointer"
+                >
+                  Keep Mine
+                </button>
+              </div>
+            </div>
           )}
 
           <div

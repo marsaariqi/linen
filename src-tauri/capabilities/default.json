@@ -13,7 +13,10 @@
     "dialog:default",
     {
       "identifier": "opener:default",
-      "allow": [{ "url": "**" }]
+      "allow": [
+        { "url": "https://**" },
+        { "url": "http://**" }
+      ]
     },
     "opener:allow-reveal-item-in-dir",
     "core:path:default",
@@ -21,6 +24,10 @@
     "fs:allow-appdata-write",
     "fs:allow-read",
     "fs:allow-write",
+    "fs:allow-write-file",
+    "fs:allow-copy-file",
+    "fs:allow-read-dir",
+    "fs:allow-stat",
     "fs:allow-exists",
     "fs:allow-mkdir",
     {
