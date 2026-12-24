@@ -104,6 +104,7 @@ interface TabStoreState {
   savePendingClose: () => Promise<boolean>
   updateTabContent: (id: string, content: string) => void
   setActiveTab: (id: string) => void
+  reorderTabs: (fromIndex: number, toIndex: number) => void
   updateSettings: (settings: Partial<AppSettings>) => void
   loadInitialSession: () => Promise<void>
   saveTab: (id: string) => Promise<boolean>
@@ -342,6 +343,25 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
   setActiveTab: (id) => {
     set((state) => {
       const tabs = state.tabs.map(t => ({ ...t, isActive: t.id === id }))
+      saveSession({ settings: state.settings, openTabs: tabs })
+      return { tabs }
+    })
+  },
+
+  reorderTabs: (fromIndex, toIndex) => {
+    set((state) => {
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= state.tabs.length ||
+        toIndex >= state.tabs.length
+      ) {
+        return state
+      }
+      const tabs = [...state.tabs]
+      const [moved] = tabs.splice(fromIndex, 1)
+      tabs.splice(toIndex, 0, moved)
       saveSession({ settings: state.settings, openTabs: tabs })
       return { tabs }
     })

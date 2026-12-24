@@ -11,6 +11,7 @@ import FindReplaceBar from "./components/FindReplaceBar";
 import StatusBar from "./components/StatusBar";
 import SettingsPanel from "./components/SettingsPanel";
 import ConfirmCloseDialog from "./components/ConfirmCloseDialog";
+import TabOverviewModal from "./components/TabOverviewModal";
 import {
   Settings,
   Code,
@@ -41,6 +42,7 @@ function App() {
     previewEditMode,
   } = useTabStore();
   const [showSettings, setShowSettings] = useState(false);
+  const [showTabOverview, setShowTabOverview] = useState(false);
   const [showSidebar, setShowSidebar] = useState(true);
   const [findBarMode, setFindBarMode] = useState<"find" | "replace" | null>(
     null,
@@ -180,6 +182,12 @@ function App() {
       if (!mod) return;
 
       const key = e.key.toLowerCase();
+
+      if (e.shiftKey && key === "a") {
+        e.preventDefault();
+        setShowTabOverview((prev) => !prev);
+        return;
+      }
 
       if (e.shiftKey && key === "v") {
         e.preventDefault();
@@ -342,7 +350,7 @@ function App() {
                   <PanelLeftOpen size={16} />
                 </button>
               )}
-              <TabBar />
+              <TabBar onOpenOverview={() => setShowTabOverview(true)} />
             </div>
 
             <div className="flex items-center gap-1 border-l border-border pl-2 ml-2 py-1 shrink-0 no-print">
@@ -509,6 +517,9 @@ function App() {
       </PanelGroup>
 
       {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
+      {showTabOverview && (
+        <TabOverviewModal onClose={() => setShowTabOverview(false)} />
+      )}
       <ConfirmCloseDialog />
     </div>
   );
