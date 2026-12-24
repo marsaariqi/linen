@@ -246,48 +246,6 @@ export function extractHeadings(markdown: string): MarkdownHeading[] {
 }
 
 /**
- * Strips fenced code blocks, inline code spans, and autolinks before checking
- * whether a Markdown document contains raw HTML tags.
- */
-export function hasRawHtmlTags(markdown: string): boolean {
-  if (!markdown) return false
-
-  const lines = markdown.split(/\r?\n/)
-  const nonCodeLines: string[] = []
-  let inFence = false
-  let fenceChar = ''
-  let fenceLen = 0
-
-  for (const line of lines) {
-    const trimmed = line.trimStart()
-    if (!inFence) {
-      const openMatch = /^(`{3,}|~{3,})/.exec(trimmed)
-      if (openMatch) {
-        inFence = true
-        fenceChar = openMatch[1][0]
-        fenceLen = openMatch[1].length
-        continue
-      }
-      nonCodeLines.push(line)
-    } else {
-      const closeRegex = new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`)
-      if (closeRegex.test(trimmed)) {
-        inFence = false
-        fenceChar = ''
-        fenceLen = 0
-      }
-    }
-  }
-
-  let stripped = nonCodeLines.join('\n')
-  stripped = stripped.replace(/(`+)([\s\S]*?)\1/g, '')
-  stripped = stripped.replace(/<(?:https?:\/\/|mailto:)[^>]+>/gi, '')
-  stripped = stripped.replace(/<[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+>/g, '')
-
-  return /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?\/?>/.test(stripped)
-}
-
-/**
  * Produces a concise plain-text excerpt from Markdown for Tab Overview cards,
  * stripping syntax noise, HTML tags, code fences, and long data URIs.
  */

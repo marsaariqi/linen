@@ -102,14 +102,16 @@ You can paste images from your clipboard or insert them via URL:
 
 ### Tables
 
-| Feature               | Supported |
-| --------------------- | --------- |
-| Syntax Highlighting   | ✅        |
-| Mermaid Diagrams      | ✅        |
-| Multi-tab Editing     | ✅        |
-| Dark Mode + Cat Theme | ✅        |
-| Find & Replace        | ✅        |
-| Image Paste           | ✅        |
+| Feature                   | Supported |
+| ------------------------- | --------- |
+| Live Preview & GFM Tables | ✅        |
+| Syntax Highlighting       | ✅        |
+| Mermaid Diagrams (`pele`) | ✅        |
+| Multi-tab + Card Overview | ✅        |
+| 13 Themes + Follow System | ✅        |
+| Feishu-Ready Rich Copy    | ✅        |
+| Find & Replace            | ✅        |
+| `./assets/` Image Paste   | ✅        |
 
 ### Code Blocks
 

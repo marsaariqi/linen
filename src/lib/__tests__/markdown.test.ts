@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   extractHeadings,
   extractPlainTextExcerpt,
-  hasRawHtmlTags,
   renderMarkdownToSanitizedHtml,
   renderPeleDiagram,
 } from '../markdown'
@@ -30,19 +29,6 @@ describe('markdown utilities', () => {
       { level: 2, text: 'Setup', occurrence: 1, line: 10 },
       { level: 3, text: 'Details', occurrence: 0, line: 11 },
     ])
-  })
-
-  it('hasRawHtmlTags ignores code blocks, inline code generics, and autolinks', () => {
-    const safeMd = [
-      'Visit <https://example.com> or <test@example.com>.',
-      'Inline code: `Array<string>` and `<div>`.',
-      '```ts',
-      'const map: Map<string, Array<number>> = new Map()',
-      '```',
-    ].join('\n')
-
-    expect(hasRawHtmlTags(safeMd)).toBe(false)
-    expect(hasRawHtmlTags('<details><summary>More</summary></details>')).toBe(true)
   })
 
   it('renderMarkdownToSanitizedHtml renders GFM, sub/sup/del, and strips XSS vectors', async () => {

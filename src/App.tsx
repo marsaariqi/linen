@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   useTabStore,
   isSupportedDocumentPath,
@@ -69,19 +70,16 @@ function App() {
 
   useEffect(() => {
     if (isLoaded) {
-      import("@tauri-apps/api/core")
-        .then(async ({ invoke }) => {
-          invoke("close_splashscreen").catch(console.error);
-          try {
-            const startupFiles = await invoke<string[]>("get_startup_files");
-            for (const filePath of startupFiles) {
-              await useTabStore.getState().openFilePath(filePath);
-            }
-          } catch {
-            // Running in web-only mode
+      invoke("close_splashscreen").catch(() => {});
+      invoke<string[]>("get_startup_files")
+        .then(async (startupFiles) => {
+          for (const filePath of startupFiles) {
+            await useTabStore.getState().openFilePath(filePath);
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          // Running in web-only mode
+        });
     }
   }, [isLoaded]);
 

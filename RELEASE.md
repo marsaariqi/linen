@@ -10,11 +10,12 @@
 
 ### 1. Bump Version
 
-Update the version in **both** files:
+Update the version in **all three** files:
 
 ```
-package.json            → version: "0.2.0"
-src-tauri/tauri.conf.json → version: "0.2.0"
+package.json              → version: "0.3.0"
+src-tauri/tauri.conf.json → version: "0.3.0"
+src-tauri/Cargo.toml      → version = "0.3.0"
 ```
 
 ### 2. Update CHANGELOG.md

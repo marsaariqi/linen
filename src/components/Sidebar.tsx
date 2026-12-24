@@ -172,6 +172,7 @@ export default function Sidebar({ tab, onClose }: Props) {
     setWorkspaceDir,
     recentFiles,
     clearRecentFiles,
+    removeRecentFile,
     openFilePath,
   } = useTabStore()
   const [sidebarTab, setSidebarTab] = useState<'outline' | 'files'>('outline')
@@ -374,20 +375,33 @@ export default function Sidebar({ tab, onClose }: Props) {
             ) : (
               <div className="space-y-0.5">
                 {recentFiles.map((path) => (
-                  <button
+                  <div
                     key={path}
                     onClick={() => void openFilePath(path)}
-                    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-muted transition-colors group cursor-pointer"
+                    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-muted transition-colors group cursor-pointer flex items-center gap-1"
                     title={path}
                   >
-                    <div className="flex items-center gap-1.5 text-[12.5px] text-foreground/80 group-hover:text-foreground truncate">
-                      <FileText size={12} className="shrink-0 text-muted-foreground/70" />
-                      <span className="truncate font-medium">{getFileBaseName(path)}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[12.5px] text-foreground/80 group-hover:text-foreground truncate">
+                        <FileText size={12} className="shrink-0 text-muted-foreground/70" />
+                        <span className="truncate font-medium">{getFileBaseName(path)}</span>
+                      </div>
+                      <div className="text-[10.5px] text-muted-foreground/60 truncate pl-[18px]">
+                        {getCompactParent(path)}
+                      </div>
                     </div>
-                    <div className="text-[10.5px] text-muted-foreground/60 truncate pl-[18px]">
-                      {getCompactParent(path)}
-                    </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        removeRecentFile(path)
+                      }}
+                      className="p-1 rounded hover:bg-background/80 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0 cursor-pointer"
+                      title="Remove from recent"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
