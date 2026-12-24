@@ -8,6 +8,8 @@ import DOMPurify from 'dompurify'
 import hljs from 'highlight.js'
 import mermaid from 'mermaid'
 import { useTabStore } from '../store/useTabStore'
+import { hasRawHtmlTags } from '../lib/markdown'
+import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 import { Lock, Unlock, FileDown, Printer, Link as LinkIcon, Unlink } from 'lucide-react'
 import WysiwygPane from './WysiwygPane'
 import ExternalLinkDialog from './ExternalLinkDialog'
@@ -124,12 +126,13 @@ interface Props {
   content: string
   tabId: string
   resolvedTheme: 'light' | 'dark' | 'cat'
+  fontSize: number
 }
 
 let previewSyncBlocked = false
 let previewSyncTimer: ReturnType<typeof setTimeout> | null = null
 
-export default function PreviewPane({ content, tabId, resolvedTheme }: Props) {
+export default function PreviewPane({ content, tabId, resolvedTheme, fontSize }: Props) {
   const viewRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { updateTabContent, setPreviewEditMode, tabs, settings, updateSettings } = useTabStore()
@@ -144,10 +147,8 @@ export default function PreviewPane({ content, tabId, resolvedTheme }: Props) {
   const currentTab = tabs.find(t => t.id === tabId)
   const defaultFileName = currentTab?.title ? currentTab.title.replace(/\.[^/.]+$/, "") : 'export'
 
-  const hasHtmlTags = (text: string) => /<[a-zA-Z/][^>]*>/.test(text)
-
   const requestEditMode = useCallback(() => {
-    if (hasHtmlTags(contentRef.current)) {
+    if (hasRawHtmlTags(contentRef.current)) {
       setShowHtmlWarning(true)
     } else {
       setIsEditable(true)
@@ -397,32 +398,93 @@ ${cleanHtml}
   }, [content, isEditable])
 
   useEffect(() => {
+    const clearPreviewHighlights = (body: HTMLElement) => {
+      body.querySelectorAll('span.find-match-highlight').forEach(el => {
+        el.replaceWith(document.createTextNode(el.textContent || ''))
+      })
+      body.normalize()
+    }
+
+    const highlightPreviewMatches = (
+      body: HTMLElement,
+      query: string,
+      matchCase: boolean,
+      matchWholeWord: boolean,
+      activeIndex: number,
+    ): HTMLElement | null => {
+      clearPreviewHighlights(body)
+      if (!query) return null
+
+      const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const pattern = matchWholeWord ? `\\b${escaped}\\b` : escaped
+      const regex = new RegExp(pattern, matchCase ? 'g' : 'gi')
+
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+      const nodes: Text[] = []
+      let node: Text | null
+      while ((node = walker.nextNode() as Text | null)) nodes.push(node)
+
+      // First pass: collect all matches in document order so occurrence indices match top-down
+      const matchesPerNode: Array<{ node: Text; ranges: Array<{ start: number; end: number; occ: number }> }> = []
+      let globalOcc = 0
+      for (const n of nodes) {
+        const text = n.textContent || ''
+        regex.lastIndex = 0
+        const ranges: Array<{ start: number; end: number; occ: number }> = []
+        let m: RegExpExecArray | null
+        while ((m = regex.exec(text)) !== null) {
+          ranges.push({ start: m.index, end: m.index + m[0].length, occ: globalOcc++ })
+          if (m.index === regex.lastIndex) regex.lastIndex++
+        }
+        if (ranges.length > 0) matchesPerNode.push({ node: n, ranges })
+      }
+
+      let activeSpan: HTMLElement | null = null
+      // Second pass: wrap ranges back-to-front within each text node
+      for (const { node: n, ranges } of matchesPerNode) {
+        for (let i = ranges.length - 1; i >= 0; i--) {
+          const { start, end, occ } = ranges[i]
+          const parent = n.parentNode
+          if (!parent) continue
+          void n.splitText(end)
+          const matchNode = n.splitText(start)
+          const span = document.createElement('span')
+          const isActive = occ === activeIndex
+          span.className = isActive ? 'find-match-highlight find-match-active' : 'find-match-highlight'
+          span.textContent = matchNode.textContent
+          parent.replaceChild(span, matchNode)
+          if (isActive) activeSpan = span
+        }
+      }
+      return activeSpan
+    }
+
     const handleScrollToHeading = (e: Event) => {
-      const event = e as CustomEvent<{ text: string; level: number }>
-      const { text, level } = event.detail
+      const event = e as CustomEvent<HeadingScrollDetail>
+      const { text, level, occurrence = 0 } = event.detail
       const container = isEditable
         ? document.querySelector('.ProseMirror')
         : viewRef.current
       const scroller = scrollContainerRef.current
-      
+
       if (container && scroller) {
         const tag = `H${level}`
         const headings = Array.from(container.querySelectorAll(tag))
-        const target = headings.find(h => h.textContent?.trim() === text.trim())
-        
+        const matching = headings.filter(h => h.textContent?.trim() === text.trim())
+        const target = matching[occurrence] ?? matching[0]
+
         if (target) {
           window.isExternalScrollSync = true
-          
-          // Use manual calculation to avoid browser-level "jump to focus/view"
+
           const targetRect = target.getBoundingClientRect()
           const containerRect = scroller.getBoundingClientRect()
           const relativeTop = targetRect.top - containerRect.top + scroller.scrollTop
-          
+
           scroller.scrollTo({
-            top: relativeTop - 20, // Small padding
+            top: relativeTop - 20,
             behavior: 'smooth'
           })
-          
+
           setTimeout(() => { window.isExternalScrollSync = false }, 500)
         }
       }
@@ -441,87 +503,27 @@ ${cleanHtml}
     }
 
     const handleFindNavigate = (e: Event) => {
-      const event = e as CustomEvent<{ offset: number; length: number; occurrence: number }>
+      const event = e as CustomEvent<FindNavigateDetail>
       if (isEditable || !viewRef.current) return
-      const body = viewRef.current
-      // Clear old highlights
-      body.querySelectorAll('span.find-match-highlight').forEach(el => {
-        el.replaceWith(document.createTextNode(el.textContent || ''))
-      })
-      body.normalize()
-      // Walk text nodes to find the Nth occurrence and navigate to it
-      const searchText = contentRef.current.slice(event.detail.offset, event.detail.offset + event.detail.length)
-      if (!searchText) return
-      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-      const nodes: Text[] = []
-      let node: Text | null
-      while ((node = walker.nextNode() as Text | null)) nodes.push(node)
-      let count = 0
-      const targetOcc = event.detail.occurrence ?? 0
-      for (const n of nodes) {
-        const t = n.textContent || ''
-        let idx = -1
-        while ((idx = t.indexOf(searchText, idx + 1)) !== -1) {
-          if (count === targetOcc) {
-            const span = document.createElement('span')
-            span.className = 'find-match-highlight'
-            span.textContent = searchText
-            const parent = n.parentNode
-            if (parent) {
-              void n.splitText(idx + searchText.length)
-              const matchNode = n.splitText(idx)
-              parent.replaceChild(span, matchNode)
-            }
-            span.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            return
-          }
-          count++
-        }
-      }
+      const { query, matchCase, matchWholeWord, occurrence } = event.detail
+      const activeSpan = highlightPreviewMatches(viewRef.current, query, matchCase, matchWholeWord, occurrence ?? 0)
+      activeSpan?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
 
     const handleFindHighlights = (e: Event) => {
-      const event = e as CustomEvent<{ matches: Array<{ from: number; to: number }> }>
+      const event = e as CustomEvent<FindHighlightsDetail>
       if (isEditable || !viewRef.current) return
-      const body = viewRef.current
-      body.querySelectorAll('span.find-match-highlight').forEach(el => {
-        el.replaceWith(document.createTextNode(el.textContent || ''))
-      })
-      body.normalize()
-      if (event.detail.matches.length === 0) return
-      const searchText = contentRef.current.slice(event.detail.matches[0].from, event.detail.matches[0].to)
-      if (!searchText) return
-      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-      const nodes: Text[] = []
-      let node: Text | null
-      while ((node = walker.nextNode() as Text | null)) nodes.push(node)
-      // Walk backwards so we don't invalidate remaining positions
-      for (let i = nodes.length - 1; i >= 0; i--) {
-        const n = nodes[i]
-        const t = n.textContent || ''
-        let idx = t.length
-        while (true) {
-          idx = t.lastIndexOf(searchText, idx - 1)
-          if (idx < 0) break
-          const span = document.createElement('span')
-          span.className = 'find-match-highlight'
-          span.textContent = searchText
-          const parent = n.parentNode
-          if (parent) {
-            void n.splitText(idx + searchText.length)
-            const matchNode = n.splitText(idx)
-            parent.replaceChild(span, matchNode)
-          }
-        }
+      const { query, matchCase, matchWholeWord, activeIndex, matches } = event.detail
+      if (matches.length === 0) {
+        clearPreviewHighlights(viewRef.current)
+        return
       }
+      highlightPreviewMatches(viewRef.current, query, matchCase, matchWholeWord, activeIndex)
     }
 
     const handleFindClear = () => {
       if (viewRef.current) {
-        viewRef.current.querySelectorAll('span.find-match-highlight').forEach(el => {
-          el.replaceWith(document.createTextNode(el.textContent || ''))
-        })
-        viewRef.current.normalize()
+        clearPreviewHighlights(viewRef.current)
       }
       window.getSelection()?.removeAllRanges()
     }
@@ -631,12 +633,13 @@ ${cleanHtml}
         </div>
       </div>
       {isEditable ? (
-        <WysiwygPane content={content} onContentChange={handleWysiwygChange} />
+        <WysiwygPane content={content} onContentChange={handleWysiwygChange} fontSize={fontSize} />
       ) : (
         <div id="preview-scroll-container" className="h-full w-full overflow-y-auto flex-1" ref={scrollContainerRef} onScroll={onScroll}>
           <div
             ref={viewRef}
             className="prose dark:prose-invert cat:prose-invert max-w-none p-8 md:p-12 pb-40 markdown-body mx-auto"
+            style={{ fontSize: `${fontSize + 2}px` }}
           />
         </div>
       )}

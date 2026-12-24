@@ -1,11 +1,29 @@
 interface HeadingScrollDetail {
   text: string
   level: number
+  occurrence?: number
 }
 
 interface SyncScrollDetail {
   source: 'editor' | 'preview'
   percentage: number
+}
+
+interface FindNavigateDetail {
+  offset: number
+  length: number
+  occurrence: number
+  query: string
+  matchCase: boolean
+  matchWholeWord: boolean
+}
+
+interface FindHighlightsDetail {
+  matches: Array<{ from: number; to: number }>
+  activeIndex: number
+  query: string
+  matchCase: boolean
+  matchWholeWord: boolean
 }
 
 declare global {
@@ -26,14 +44,4 @@ declare global {
   }
 }
 
-interface FindNavigateDetail {
-  offset: number
-  length: number
-  occurrence: number
-}
-
-interface FindHighlightsDetail {
-  matches: Array<{ from: number; to: number }>
-}
-
-export {}
+export type { HeadingScrollDetail, SyncScrollDetail, FindNavigateDetail, FindHighlightsDetail }

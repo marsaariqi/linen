@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useMemo, memo, useState } from 'react'
+import { useCallback, useEffect, useRef, useMemo, memo } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import type { ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { markdown, markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown'
@@ -9,17 +9,22 @@ import { oneDark } from '@codemirror/theme-one-dark'
 import { githubLight } from '@uiw/codemirror-theme-github'
 import { useTabStore } from '../store/useTabStore'
 import type { TabData } from '../store/useTabStore'
+import type { FindHighlightsDetail, FindNavigateDetail, HeadingScrollDetail } from '../types'
 
 interface Props {
   tab: TabData
   resolvedTheme: 'light' | 'dark'
   sourceWrap?: boolean
+  fontSize: number
 }
 
 let editorSyncBlocked = false
 let editorSyncTimer: ReturnType<typeof setTimeout> | null = null
 
-const setFindHighlights = StateEffect.define<Array<{ from: number; to: number }>>()
+const setFindHighlights = StateEffect.define<{
+  matches: Array<{ from: number; to: number }>
+  activeIndex: number
+}>()
 
 const findHighlightField = StateField.define({
   create() { return Decoration.none },
@@ -27,9 +32,15 @@ const findHighlightField = StateField.define({
     const mapped = decos.map(tr.changes)
     for (const e of tr.effects) {
       if (e.is(setFindHighlights)) {
-        return Decoration.set(e.value.map(({ from, to }) =>
-          Decoration.mark({ class: 'cm-findMatch' }).range(from, to)
-        ))
+        const { matches, activeIndex } = e.value
+        return Decoration.set(
+          matches.map(({ from, to }, idx) =>
+            Decoration.mark({
+              class: idx === activeIndex ? 'cm-findMatch cm-findMatchActive' : 'cm-findMatch',
+            }).range(from, to)
+          ),
+          true
+        )
       }
     }
     return mapped
@@ -37,11 +48,10 @@ const findHighlightField = StateField.define({
   provide: f => EditorView.decorations.from(f),
 })
 
-function EditorPane({ tab, resolvedTheme, sourceWrap }: Props) {
+function EditorPane({ tab, resolvedTheme, sourceWrap, fontSize }: Props) {
   const { updateTabContent } = useTabStore()
   const editorRef = useRef<ReactCodeMirrorRef>(null)
-  const userTyping = useRef(false) // true when user edits, false when external
-  const [fontSize, setFontSize] = useState(14)
+  const userTyping = useRef(false)
 
   const onChange = useCallback((value: string) => {
     userTyping.current = true
@@ -64,20 +74,45 @@ function EditorPane({ tab, resolvedTheme, sourceWrap }: Props) {
 
   useEffect(() => {
     const handleScrollToHeading = (e: Event) => {
-      const event = e as CustomEvent<{ text: string; level: number }>
-      const { text, level } = event.detail
+      const event = e as CustomEvent<HeadingScrollDetail>
+      const { text, level, occurrence = 0 } = event.detail
       const view = editorRef.current?.view
-      if (view) {
-        const doc = view.state.doc
-        for (let i = 1; i <= doc.lines; i++) {
-          const line = doc.line(i)
-          const trimmed = line.text.trim()
-          const marker = '#'.repeat(level)
-          if (trimmed.startsWith(marker + ' ')) {
-            const headingText = trimmed.replace(/^#+\s+/, '').replace(/\s+#+$/, '').trim()
-            if (headingText === text.trim()) {
-              const pos = line.from
-              const coords = view.coordsAtPos(pos)
+      if (!view) return
+
+      const doc = view.state.doc
+      let inFence = false
+      let fenceChar = ''
+      let fenceLen = 0
+      let matched = 0
+
+      for (let i = 1; i <= doc.lines; i++) {
+        const line = doc.line(i)
+        const trimmed = line.text.trimStart()
+
+        if (!inFence) {
+          const openMatch = /^(`{3,}|~{3,})/.exec(trimmed)
+          if (openMatch) {
+            inFence = true
+            fenceChar = openMatch[1][0]
+            fenceLen = openMatch[1].length
+            continue
+          }
+        } else {
+          const closeRegex = new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`)
+          if (closeRegex.test(trimmed)) {
+            inFence = false
+            fenceChar = ''
+            fenceLen = 0
+          }
+          continue
+        }
+
+        const headingMatch = /^(#{1,6})\s+(.+?)\s*$/.exec(line.text)
+        if (headingMatch && headingMatch[1].length === level) {
+          const headingText = headingMatch[2].replace(/\s+#+\s*$/, '').trim()
+          if (headingText === text.trim()) {
+            if (matched === occurrence) {
+              const coords = view.coordsAtPos(line.from)
               if (coords) {
                 const scroller = view.scrollDOM
                 const top = coords.top - scroller.getBoundingClientRect().top + scroller.scrollTop - 40
@@ -87,6 +122,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap }: Props) {
               }
               break
             }
+            matched++
           }
         }
       }
@@ -108,55 +144,40 @@ function EditorPane({ tab, resolvedTheme, sourceWrap }: Props) {
     }
 
     const handleFindNavigate = (e: Event) => {
-      const event = e as CustomEvent<{ offset: number; length: number }>
+      const event = e as CustomEvent<FindNavigateDetail>
       const view = editorRef.current?.view
       if (view) {
         const { offset, length } = event.detail
+        const docLen = view.state.doc.length
+        const from = Math.min(offset, docLen)
+        const to = Math.min(offset + length, docLen)
         view.dispatch({
-          selection: { anchor: offset, head: offset + length },
-          effects: EditorView.scrollIntoView(offset, { y: 'center' }),
+          selection: { anchor: from, head: to },
+          effects: EditorView.scrollIntoView(from, { y: 'center' }),
         })
       }
     }
 
     const handleFindHighlights = (e: Event) => {
-      const event = e as CustomEvent<{ matches: Array<{ from: number; to: number }> }>
+      const event = e as CustomEvent<FindHighlightsDetail>
       const view = editorRef.current?.view
       if (view) {
-        view.dispatch({ effects: setFindHighlights.of(event.detail.matches) })
+        const docLen = view.state.doc.length
+        const safeMatches = event.detail.matches
+          .filter(m => m.from >= 0 && m.to <= docLen && m.from < m.to)
+        view.dispatch({
+          effects: setFindHighlights.of({
+            matches: safeMatches,
+            activeIndex: event.detail.activeIndex,
+          }),
+        })
       }
     }
 
     const handleClearFindHighlights = () => {
       const view = editorRef.current?.view
       if (view) {
-        view.dispatch({ effects: setFindHighlights.of([]) })
-      }
-    }
-
-    const handleWheelZoom = (e: WheelEvent) => {
-      if (e.ctrlKey) {
-        e.preventDefault()
-        if (e.deltaY < 0) {
-          setFontSize(prev => Math.min(prev + 1, 48))
-        } else if (e.deltaY > 0) {
-          setFontSize(prev => Math.max(prev - 1, 8))
-        }
-      }
-    }
-
-    const handleKeyZoom = (e: KeyboardEvent) => {
-      if (e.ctrlKey) {
-        if (e.key === '=' || e.key === '+') {
-          e.preventDefault()
-          setFontSize(prev => Math.min(prev + 1, 48))
-        } else if (e.key === '-') {
-          e.preventDefault()
-          setFontSize(prev => Math.max(prev - 1, 8))
-        } else if (e.key === '0') {
-          e.preventDefault()
-          setFontSize(14)
-        }
+        view.dispatch({ effects: setFindHighlights.of({ matches: [], activeIndex: -1 }) })
       }
     }
 
@@ -165,17 +186,13 @@ function EditorPane({ tab, resolvedTheme, sourceWrap }: Props) {
     window.addEventListener('find-navigate', handleFindNavigate)
     window.addEventListener('find-highlights', handleFindHighlights as EventListener)
     window.addEventListener('find-clear', handleClearFindHighlights)
-    window.addEventListener('wheel', handleWheelZoom, { passive: false })
-    window.addEventListener('keydown', handleKeyZoom)
-    
+
     return () => {
       window.removeEventListener('scroll-to-heading', handleScrollToHeading)
       window.removeEventListener('sync-scroll', handleSyncScroll)
       window.removeEventListener('find-navigate', handleFindNavigate)
       window.removeEventListener('find-highlights', handleFindHighlights as EventListener)
       window.removeEventListener('find-clear', handleClearFindHighlights)
-      window.removeEventListener('wheel', handleWheelZoom)
-      window.removeEventListener('keydown', handleKeyZoom)
     }
   }, [])
 
@@ -189,7 +206,6 @@ function EditorPane({ tab, resolvedTheme, sourceWrap }: Props) {
       if (!items) return
       const imgItem = Array.from(items).find(item => item.type.startsWith('image/'))
       if (!imgItem) return
-      // If clipboard has HTML (web page), let CodeMirror's default paste handle it
       const hasHtml = Array.from(items).some(item => item.type === 'text/html')
       if (hasHtml) return
       e.preventDefault()
@@ -216,7 +232,7 @@ function EditorPane({ tab, resolvedTheme, sourceWrap }: Props) {
     findHighlightField,
     ...(sourceWrap ? [EditorView.lineWrapping] : []),
     EditorView.theme({
-      "&": {
+      '&': {
         fontSize: `${fontSize}px`
       }
     }),
@@ -273,5 +289,6 @@ export default memo(EditorPane, (prev, next) =>
   prev.tab.content === next.tab.content &&
   prev.tab.id === next.tab.id &&
   prev.resolvedTheme === next.resolvedTheme &&
-  prev.sourceWrap === next.sourceWrap
+  prev.sourceWrap === next.sourceWrap &&
+  prev.fontSize === next.fontSize
 )

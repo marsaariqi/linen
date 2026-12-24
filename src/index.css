@@ -233,6 +233,11 @@
 /* Find match highlight decoration */
 .cm-findMatch {
   background-color: hsl(var(--primary) / 0.18) !important;
+  border-radius: 2px;
+}
+.cm-findMatchActive {
+  background-color: hsl(45 93% 47% / 0.45) !important;
+  outline: 1px solid hsl(45 93% 47% / 0.8);
 }
 
 /* === TIPTAP (ProseMirror) STYLES === */
@@ -369,8 +374,12 @@
 
 /* Find match highlight in preview */
 .find-match-highlight {
-  background-color: hsl(var(--primary) / 0.25) !important;
+  background-color: hsl(var(--primary) / 0.22) !important;
   border-radius: 2px;
+}
+.find-match-active {
+  background-color: hsl(45 93% 47% / 0.45) !important;
+  outline: 1px solid hsl(45 93% 47% / 0.85);
 }
 
 /* === HIGHLIGHT.JS SYNTAX === */

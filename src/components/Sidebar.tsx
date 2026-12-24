@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import type { TabData } from '../store/useTabStore'
+import { extractHeadings } from '../lib/markdown'
 import { PanelLeftClose, List } from 'lucide-react'
 
 interface Props {
@@ -7,22 +9,7 @@ interface Props {
 }
 
 export default function Sidebar({ tab, onClose }: Props) {
-  // Very simple markdown heading parser
-  const getHeadings = () => {
-    if (!tab) return []
-    const headings = []
-    const regex = /^(#{1,6})\s+(.*)$/gm
-    let match
-    while ((match = regex.exec(tab.content)) !== null) {
-      headings.push({
-        level: match[1].length,
-        text: match[2]
-      })
-    }
-    return headings
-  }
-
-  const headings = getHeadings()
+  const headings = useMemo(() => (tab ? extractHeadings(tab.content) : []), [tab])
 
   return (
     <div className="flex flex-col h-full overflow-hidden select-none bg-muted/20 border-r border-border/50">
@@ -31,10 +18,10 @@ export default function Sidebar({ tab, onClose }: Props) {
           <List size={14} className="text-primary/60" />
           Outline
         </div>
-        <button 
-          onClick={onClose} 
-          className="p-1.5 hover:bg-muted rounded-md text-muted-foreground hover:text-foreground transition-all" 
-          title="Close Sidebar"
+        <button
+          onClick={onClose}
+          className="p-1.5 hover:bg-muted rounded-md text-muted-foreground hover:text-foreground transition-all"
+          title="Close Sidebar (Ctrl+\)"
         >
           <PanelLeftClose size={14} />
         </button>
@@ -49,10 +36,16 @@ export default function Sidebar({ tab, onClose }: Props) {
             No headings found in this document.
           </div>
         ) : (
-          headings.map((h, i) => (
-            <div 
-              key={i} 
-              onClick={() => window.dispatchEvent(new CustomEvent('scroll-to-heading', { detail: { text: h.text, level: h.level } }))}
+          headings.map((h) => (
+            <div
+              key={`${h.line}-${h.level}-${h.occurrence}`}
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('scroll-to-heading', {
+                    detail: { text: h.text, level: h.level, occurrence: h.occurrence },
+                  })
+                )
+              }
               className="text-[13px] py-1.5 px-3 hover:bg-muted text-foreground/70 hover:text-foreground cursor-pointer rounded-md truncate transition-all border border-transparent hover:border-border/50"
               style={{ paddingLeft: `${(h.level - 1) * 12 + 12}px` }}
               title={h.text}

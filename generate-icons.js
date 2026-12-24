@@ -1,5 +1,4 @@
 import { execSync } from 'child_process';
-import path from 'path';
 
 const SVG_PATH = 'public/icon.svg';
 

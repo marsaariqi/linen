@@ -134,6 +134,7 @@ const lowlight = createLowlight(common)
 interface Props {
   content: string
   onContentChange: (markdown: string) => void
+  fontSize?: number
 }
 
 function ToolbarButton({ onClick, active, icon: Icon, title }: {
@@ -297,7 +298,7 @@ function Toolbar({ editor }: { editor: Editor }) {
   )
 }
 
-export default function WysiwygPane({ content, onContentChange }: Props) {
+export default function WysiwygPane({ content, onContentChange, fontSize = 14 }: Props) {
   const lastEmitted = useRef(content)
   const isInternal = useRef(false)
   const [, forceTick] = useState(0)
@@ -534,7 +535,7 @@ export default function WysiwygPane({ content, onContentChange }: Props) {
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col">
       <Toolbar editor={editor} />
-      <div className="flex-1 overflow-y-auto" ref={scrollContainerRef}>
+      <div className="flex-1 overflow-y-auto" ref={scrollContainerRef} style={{ fontSize: `${fontSize + 2}px` }}>
         <EditorContent editor={editor} />
       </div>
     </div>
