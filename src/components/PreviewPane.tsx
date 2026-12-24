@@ -21,7 +21,7 @@ import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 interface Props {
   content: string
   tabId: string
-  resolvedTheme: 'light' | 'dark' | 'cat'
+  resolvedTheme: 'light' | 'dark'
   fontSize: number
 }
 
@@ -558,7 +558,7 @@ ${cleanHtml}
     <div id="preview-pane-root" className="h-full w-full flex flex-col">
       <div className="preview-pane-toolbar flex items-center gap-3 px-3 py-1 bg-muted/20 border-b border-border shrink-0 select-none sticky top-0 z-10">
         <div className="flex items-center gap-2 shrink-0">
-          <div className={`w-2 h-2 rounded-full ${isEditable ? 'bg-green-500' : 'bg-muted-foreground/40'}`} />
+          <div className={`w-2 h-2 rounded-full ${isEditable ? 'bg-success' : 'bg-muted-foreground/40'}`} />
           <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
             {isEditable ? 'Live Edit' : 'Preview'}
           </span>
@@ -589,7 +589,7 @@ ${cleanHtml}
                 disabled={isCopyingRich}
                 className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-all flex items-center gap-1.5 border shrink-0 cursor-pointer disabled:opacity-60 ${
                   copiedRich
-                    ? 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30'
+                    ? 'bg-success/12 text-success border-success/30'
                     : 'bg-muted text-muted-foreground border-border hover:bg-muted/80 hover:text-foreground'
                 }`}
                 title="Copy formatted content (preserves styling for Feishu, Lark, Docs)"
@@ -686,7 +686,7 @@ ${cleanHtml}
           <div className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl w-full max-w-[420px] overflow-hidden animate-in zoom-in-95 duration-150" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 bg-green-500/10 rounded-full text-green-500">
+                <div className="p-2 bg-success/12 rounded-full text-success">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
                 </div>
                 <h3 className="text-lg font-semibold tracking-tight">Export Successful</h3>

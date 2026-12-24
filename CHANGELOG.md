@@ -22,6 +22,9 @@
   - Tabs now dynamically shrink from `220px` down to `104px` before overflowing horizontally, with scroll fade indicators and pinned `+` & **All Tabs** (`Ctrl+Shift+A`) controls outside the scroll strip.
   - Added a searchable **Tab Overview** card grid displaying document titles, dirty indicators, 4-line plain-text excerpts, word/line counts, file paths, quick Save/Close actions, and arrow-key navigation.
   - Added middle-click tab close, double-click empty strip to create a tab, drag-and-drop tab reordering, and smart right-click **Save / Save As...** options (`Save` + `Save As...` for saved files; `Save As...` only for untitled tabs).
+- **Expanded Theme Collection & Visual Theme Picker**:
+  - Added 10 curated Antigravity-inspired themes alongside Light, Dark, and Cat: **Catppuccin Latte**, **Solarized Light**, **Everforest Light**, **Tokyo Night**, **Catppuccin Mocha**, **Vesper**, **Nord**, **Everforest Dark**, **Gruvbox Material**, and **Dracula** — each with hand-tuned UI tokens, CodeMirror surfaces, `highlight.js` syntax colors, and matching `pele` diagram variables.
+  - Replaced the plain theme dropdown in Settings with a visual swatch card picker grouped by Light and Dark modes plus a **Follow System** toggle.
 - **Workspace Sidebar, OS File Open & Asset Hygiene**:
   - Upgraded the Sidebar with **Outline | Files** tabs: browse workspace folders lazily, open files on click, and jump to your 10 most recent files.
   - Added **single-instance + CLI file opening** in the Rust backend so opening `.md`/`.markdown`/`.mdx`/`.txt` files from the OS focuses Linen and opens them as tabs.

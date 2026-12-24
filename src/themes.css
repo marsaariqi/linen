@@ -1,0 +1,472 @@
+/* === ANTIGRAVITY-INSPIRED THEME COLLECTION FOR LINEN ===
+ * Each :root[data-theme="..."] overrides UI HSL tokens, CodeMirror surface (--editor-bg),
+ * Pele diagram tokens (--pele-*), and highlight.js preview syntax colors.
+ */
+
+/* -------------------------------------------------------
+ * LIGHT THEMES
+ * ------------------------------------------------------- */
+
+:root[data-theme="catppuccin-latte"] {
+  --background: 220 23% 95%;
+  --foreground: 234 16% 35%;
+  --card: 220 23% 97%;
+  --card-foreground: 234 16% 35%;
+  --popover: 220 23% 98%;
+  --popover-foreground: 234 16% 35%;
+  --primary: 266 85% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 22% 90%;
+  --secondary-foreground: 234 16% 32%;
+  --muted: 220 22% 90%;
+  --muted-foreground: 233 12% 48%;
+  --accent: 220 22% 88%;
+  --accent-foreground: 234 16% 30%;
+  --destructive: 347 87% 44%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 109 58% 40%;
+  --border: 223 16% 83%;
+  --input: 223 16% 83%;
+  --ring: 266 85% 58%;
+  --editor-bg: hsl(220 23% 96%);
+  --pele-bg: #eff1f5;
+  --pele-fg: #4c4f69;
+  --pele-muted: #6c6f85;
+  --pele-line: #5c5f77;
+  --pele-surface: #e6e9ef;
+  --pele-surface-alt: #dce0e8;
+  --pele-border: #bcc0cc;
+  --pele-accent: #8839ef;
+  --pele-series-1: #8839ef;
+  --pele-series-2: #1e66f5;
+  --pele-series-3: #40a02b;
+  --pele-series-4: #fe640b;
+  --pele-series-5: #d20f39;
+  --pele-series-6: #179299;
+  --pele-series-7: #ea76cb;
+  --pele-series-8: #df8e1d;
+}
+:root[data-theme="catppuccin-latte"] .hljs-comment, :root[data-theme="catppuccin-latte"] .hljs-quote { color: #7c7f93; }
+:root[data-theme="catppuccin-latte"] .hljs-keyword, :root[data-theme="catppuccin-latte"] .hljs-selector-tag { color: #8839ef; }
+:root[data-theme="catppuccin-latte"] .hljs-string, :root[data-theme="catppuccin-latte"] .hljs-doctag { color: #40a02b; }
+:root[data-theme="catppuccin-latte"] .hljs-title, :root[data-theme="catppuccin-latte"] .hljs-section, :root[data-theme="catppuccin-latte"] .hljs-name { color: #1e66f5; }
+:root[data-theme="catppuccin-latte"] .hljs-variable, :root[data-theme="catppuccin-latte"] .hljs-template-variable { color: #d20f39; }
+:root[data-theme="catppuccin-latte"] .hljs-type, :root[data-theme="catppuccin-latte"] .hljs-built_in, :root[data-theme="catppuccin-latte"] .hljs-number, :root[data-theme="catppuccin-latte"] .hljs-attr { color: #fe640b; }
+
+:root[data-theme="solarized-light"] {
+  --background: 44 87% 94%;
+  --foreground: 194 14% 36%;
+  --card: 44 75% 96%;
+  --card-foreground: 194 14% 34%;
+  --popover: 44 75% 97%;
+  --popover-foreground: 194 14% 34%;
+  --primary: 205 69% 49%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 44 48% 88%;
+  --secondary-foreground: 194 16% 30%;
+  --muted: 44 48% 88%;
+  --muted-foreground: 192 10% 50%;
+  --accent: 44 42% 84%;
+  --accent-foreground: 194 16% 28%;
+  --destructive: 1 71% 52%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 68 100% 30%;
+  --border: 44 30% 80%;
+  --input: 44 30% 80%;
+  --ring: 205 69% 49%;
+  --editor-bg: hsl(44 78% 95%);
+  --pele-bg: #fdf6e3;
+  --pele-fg: #586e75;
+  --pele-muted: #839496;
+  --pele-line: #657b83;
+  --pele-surface: #eee8d5;
+  --pele-surface-alt: #e4decb;
+  --pele-border: #c9c2ae;
+  --pele-accent: #268bd2;
+  --pele-series-1: #268bd2;
+  --pele-series-2: #2aa198;
+  --pele-series-3: #859900;
+  --pele-series-4: #b58900;
+  --pele-series-5: #cb4b16;
+  --pele-series-6: #dc322f;
+  --pele-series-7: #d33682;
+  --pele-series-8: #6c71c4;
+}
+:root[data-theme="solarized-light"] .hljs-comment, :root[data-theme="solarized-light"] .hljs-quote { color: #93a1a1; }
+:root[data-theme="solarized-light"] .hljs-keyword, :root[data-theme="solarized-light"] .hljs-selector-tag { color: #859900; }
+:root[data-theme="solarized-light"] .hljs-string, :root[data-theme="solarized-light"] .hljs-doctag { color: #2aa198; }
+:root[data-theme="solarized-light"] .hljs-title, :root[data-theme="solarized-light"] .hljs-section, :root[data-theme="solarized-light"] .hljs-name { color: #268bd2; }
+:root[data-theme="solarized-light"] .hljs-variable, :root[data-theme="solarized-light"] .hljs-template-variable { color: #cb4b16; }
+:root[data-theme="solarized-light"] .hljs-type, :root[data-theme="solarized-light"] .hljs-built_in, :root[data-theme="solarized-light"] .hljs-number, :root[data-theme="solarized-light"] .hljs-attr { color: #b58900; }
+
+:root[data-theme="everforest-light"] {
+  --background: 45 78% 94%;
+  --foreground: 202 11% 38%;
+  --card: 46 62% 96%;
+  --card-foreground: 202 11% 36%;
+  --popover: 46 62% 97%;
+  --popover-foreground: 202 11% 36%;
+  --primary: 68 98% 32%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 47 45% 88%;
+  --secondary-foreground: 202 11% 34%;
+  --muted: 47 45% 88%;
+  --muted-foreground: 202 8% 52%;
+  --accent: 47 40% 84%;
+  --accent-foreground: 202 11% 32%;
+  --destructive: 358 68% 58%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 68 98% 32%;
+  --border: 47 26% 79%;
+  --input: 47 26% 79%;
+  --ring: 68 98% 32%;
+  --editor-bg: hsl(46 65% 95%);
+  --pele-bg: #fdf6e3;
+  --pele-fg: #5c6a72;
+  --pele-muted: #829181;
+  --pele-line: #708089;
+  --pele-surface: #f4f0d9;
+  --pele-surface-alt: #eae4ca;
+  --pele-border: #c5c9a4;
+  --pele-accent: #8da101;
+  --pele-series-1: #8da101;
+  --pele-series-2: #35a77c;
+  --pele-series-3: #3a94c5;
+  --pele-series-4: #dfa000;
+  --pele-series-5: #f57d26;
+  --pele-series-6: #f85552;
+  --pele-series-7: #df69ba;
+  --pele-series-8: #708089;
+}
+:root[data-theme="everforest-light"] .hljs-comment, :root[data-theme="everforest-light"] .hljs-quote { color: #939f91; }
+:root[data-theme="everforest-light"] .hljs-keyword, :root[data-theme="everforest-light"] .hljs-selector-tag { color: #f85552; }
+:root[data-theme="everforest-light"] .hljs-string, :root[data-theme="everforest-light"] .hljs-doctag { color: #8da101; }
+:root[data-theme="everforest-light"] .hljs-title, :root[data-theme="everforest-light"] .hljs-section, :root[data-theme="everforest-light"] .hljs-name { color: #35a77c; }
+:root[data-theme="everforest-light"] .hljs-variable, :root[data-theme="everforest-light"] .hljs-template-variable { color: #f57d26; }
+:root[data-theme="everforest-light"] .hljs-type, :root[data-theme="everforest-light"] .hljs-built_in, :root[data-theme="everforest-light"] .hljs-number, :root[data-theme="everforest-light"] .hljs-attr { color: #dfa000; }
+
+/* -------------------------------------------------------
+ * DARK THEMES
+ * ------------------------------------------------------- */
+
+:root[data-theme="tokyo-night"] {
+  --background: 235 19% 13%;
+  --foreground: 229 73% 86%;
+  --card: 233 21% 16%;
+  --card-foreground: 229 73% 86%;
+  --popover: 233 22% 18%;
+  --popover-foreground: 229 73% 86%;
+  --primary: 220 89% 72%;
+  --primary-foreground: 235 25% 11%;
+  --secondary: 233 23% 22%;
+  --secondary-foreground: 229 73% 86%;
+  --muted: 233 22% 21%;
+  --muted-foreground: 228 24% 62%;
+  --accent: 233 24% 25%;
+  --accent-foreground: 229 73% 90%;
+  --destructive: 349 89% 64%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 89 51% 61%;
+  --border: 233 20% 26%;
+  --input: 233 20% 26%;
+  --ring: 220 89% 72%;
+  --editor-bg: #16161e;
+  --pele-bg: #1a1b26;
+  --pele-fg: #c0caf5;
+  --pele-muted: #7aa2f7;
+  --pele-line: #565f89;
+  --pele-surface: #24283b;
+  --pele-surface-alt: #292e42;
+  --pele-border: #414868;
+  --pele-accent: #7aa2f7;
+  --pele-series-1: #7aa2f7;
+  --pele-series-2: #9ece6a;
+  --pele-series-3: #e0af68;
+  --pele-series-4: #f7768e;
+  --pele-series-5: #bb9af7;
+  --pele-series-6: #7dcfff;
+  --pele-series-7: #ff9e64;
+  --pele-series-8: #73daca;
+}
+:root[data-theme="tokyo-night"] .hljs-comment, :root[data-theme="tokyo-night"] .hljs-quote { color: #565f89; }
+:root[data-theme="tokyo-night"] .hljs-keyword, :root[data-theme="tokyo-night"] .hljs-selector-tag { color: #bb9af7; }
+:root[data-theme="tokyo-night"] .hljs-string, :root[data-theme="tokyo-night"] .hljs-doctag { color: #9ece6a; }
+:root[data-theme="tokyo-night"] .hljs-title, :root[data-theme="tokyo-night"] .hljs-section, :root[data-theme="tokyo-night"] .hljs-name { color: #7aa2f7; }
+:root[data-theme="tokyo-night"] .hljs-variable, :root[data-theme="tokyo-night"] .hljs-template-variable { color: #f7768e; }
+:root[data-theme="tokyo-night"] .hljs-type, :root[data-theme="tokyo-night"] .hljs-built_in, :root[data-theme="tokyo-night"] .hljs-number, :root[data-theme="tokyo-night"] .hljs-attr { color: #ff9e64; }
+
+:root[data-theme="catppuccin-mocha"] {
+  --background: 240 21% 15%;
+  --foreground: 226 64% 88%;
+  --card: 240 21% 17%;
+  --card-foreground: 226 64% 88%;
+  --popover: 237 16% 21%;
+  --popover-foreground: 226 64% 88%;
+  --primary: 267 84% 81%;
+  --primary-foreground: 240 21% 12%;
+  --secondary: 237 16% 23%;
+  --secondary-foreground: 226 64% 88%;
+  --muted: 237 16% 23%;
+  --muted-foreground: 228 24% 68%;
+  --accent: 234 14% 28%;
+  --accent-foreground: 226 64% 92%;
+  --destructive: 343 81% 75%;
+  --destructive-foreground: 240 21% 12%;
+  --success: 115 54% 72%;
+  --border: 234 13% 29%;
+  --input: 234 13% 29%;
+  --ring: 267 84% 81%;
+  --editor-bg: #181825;
+  --pele-bg: #1e1e2e;
+  --pele-fg: #cdd6f4;
+  --pele-muted: #a6adc8;
+  --pele-line: #7f849c;
+  --pele-surface: #313244;
+  --pele-surface-alt: #45475a;
+  --pele-border: #585b70;
+  --pele-accent: #cba6f7;
+  --pele-series-1: #cba6f7;
+  --pele-series-2: #89b4fa;
+  --pele-series-3: #a6e3a1;
+  --pele-series-4: #fab387;
+  --pele-series-5: #f38ba8;
+  --pele-series-6: #94e2d5;
+  --pele-series-7: #f9e2af;
+  --pele-series-8: #f5c2e7;
+}
+:root[data-theme="catppuccin-mocha"] .hljs-comment, :root[data-theme="catppuccin-mocha"] .hljs-quote { color: #6c7086; }
+:root[data-theme="catppuccin-mocha"] .hljs-keyword, :root[data-theme="catppuccin-mocha"] .hljs-selector-tag { color: #cba6f7; }
+:root[data-theme="catppuccin-mocha"] .hljs-string, :root[data-theme="catppuccin-mocha"] .hljs-doctag { color: #a6e3a1; }
+:root[data-theme="catppuccin-mocha"] .hljs-title, :root[data-theme="catppuccin-mocha"] .hljs-section, :root[data-theme="catppuccin-mocha"] .hljs-name { color: #89b4fa; }
+:root[data-theme="catppuccin-mocha"] .hljs-variable, :root[data-theme="catppuccin-mocha"] .hljs-template-variable { color: #f38ba8; }
+:root[data-theme="catppuccin-mocha"] .hljs-type, :root[data-theme="catppuccin-mocha"] .hljs-built_in, :root[data-theme="catppuccin-mocha"] .hljs-number, :root[data-theme="catppuccin-mocha"] .hljs-attr { color: #fab387; }
+
+:root[data-theme="vesper"] {
+  --background: 0 0% 6%;
+  --foreground: 0 0% 93%;
+  --card: 0 0% 9%;
+  --card-foreground: 0 0% 93%;
+  --popover: 0 0% 11%;
+  --popover-foreground: 0 0% 95%;
+  --primary: 27 100% 80%;
+  --primary-foreground: 0 0% 7%;
+  --secondary: 0 0% 14%;
+  --secondary-foreground: 0 0% 92%;
+  --muted: 0 0% 14%;
+  --muted-foreground: 0 0% 62%;
+  --accent: 0 0% 18%;
+  --accent-foreground: 27 100% 84%;
+  --destructive: 0 85% 68%;
+  --destructive-foreground: 0 0% 7%;
+  --success: 164 78% 72%;
+  --border: 0 0% 18%;
+  --input: 0 0% 18%;
+  --ring: 27 100% 80%;
+  --editor-bg: #101010;
+  --pele-bg: #101010;
+  --pele-fg: #f0f0f0;
+  --pele-muted: #a0a0a0;
+  --pele-line: #7e7e7e;
+  --pele-surface: #1b1b1b;
+  --pele-surface-alt: #242424;
+  --pele-border: #3a3a3a;
+  --pele-accent: #ffc799;
+  --pele-series-1: #ffc799;
+  --pele-series-2: #99ffe4;
+  --pele-series-3: #ff8080;
+  --pele-series-4: #a0a0a0;
+  --pele-series-5: #ffe4b5;
+  --pele-series-6: #82d9c2;
+  --pele-series-7: #d9a577;
+  --pele-series-8: #cccccc;
+}
+:root[data-theme="vesper"] .hljs-comment, :root[data-theme="vesper"] .hljs-quote { color: #6e6e6e; }
+:root[data-theme="vesper"] .hljs-keyword, :root[data-theme="vesper"] .hljs-selector-tag { color: #a0a0a0; }
+:root[data-theme="vesper"] .hljs-string, :root[data-theme="vesper"] .hljs-doctag { color: #99ffe4; }
+:root[data-theme="vesper"] .hljs-title, :root[data-theme="vesper"] .hljs-section, :root[data-theme="vesper"] .hljs-name { color: #ffc799; }
+:root[data-theme="vesper"] .hljs-variable, :root[data-theme="vesper"] .hljs-template-variable { color: #ffffff; }
+:root[data-theme="vesper"] .hljs-type, :root[data-theme="vesper"] .hljs-built_in, :root[data-theme="vesper"] .hljs-number, :root[data-theme="vesper"] .hljs-attr { color: #ffc799; }
+
+:root[data-theme="nord"] {
+  --background: 220 16% 22%;
+  --foreground: 218 27% 92%;
+  --card: 222 16% 25%;
+  --card-foreground: 218 27% 92%;
+  --popover: 220 17% 28%;
+  --popover-foreground: 218 27% 94%;
+  --primary: 193 43% 67%;
+  --primary-foreground: 220 18% 16%;
+  --secondary: 220 16% 30%;
+  --secondary-foreground: 218 27% 92%;
+  --muted: 220 16% 29%;
+  --muted-foreground: 219 16% 72%;
+  --accent: 220 16% 34%;
+  --accent-foreground: 218 27% 95%;
+  --destructive: 354 42% 56%;
+  --destructive-foreground: 218 27% 96%;
+  --success: 92 28% 65%;
+  --border: 220 16% 34%;
+  --input: 220 16% 34%;
+  --ring: 193 43% 67%;
+  --editor-bg: #292e39;
+  --pele-bg: #2e3440;
+  --pele-fg: #eceff4;
+  --pele-muted: #d8dee9;
+  --pele-line: #81a1c1;
+  --pele-surface: #3b4252;
+  --pele-surface-alt: #434c5e;
+  --pele-border: #5e6a82;
+  --pele-accent: #88c0d0;
+  --pele-series-1: #88c0d0;
+  --pele-series-2: #81a1c1;
+  --pele-series-3: #a3be8c;
+  --pele-series-4: #ebcb8b;
+  --pele-series-5: #d08770;
+  --pele-series-6: #bf616a;
+  --pele-series-7: #b48ead;
+  --pele-series-8: #8fbcbb;
+}
+:root[data-theme="nord"] .hljs-comment, :root[data-theme="nord"] .hljs-quote { color: #616e88; }
+:root[data-theme="nord"] .hljs-keyword, :root[data-theme="nord"] .hljs-selector-tag { color: #81a1c1; }
+:root[data-theme="nord"] .hljs-string, :root[data-theme="nord"] .hljs-doctag { color: #a3be8c; }
+:root[data-theme="nord"] .hljs-title, :root[data-theme="nord"] .hljs-section, :root[data-theme="nord"] .hljs-name { color: #88c0d0; }
+:root[data-theme="nord"] .hljs-variable, :root[data-theme="nord"] .hljs-template-variable { color: #d8dee9; }
+:root[data-theme="nord"] .hljs-type, :root[data-theme="nord"] .hljs-built_in, :root[data-theme="nord"] .hljs-number, :root[data-theme="nord"] .hljs-attr { color: #b48ead; }
+
+:root[data-theme="everforest-dark"] {
+  --background: 206 13% 20%;
+  --foreground: 41 33% 75%;
+  --card: 201 13% 23%;
+  --card-foreground: 41 33% 75%;
+  --popover: 200 13% 25%;
+  --popover-foreground: 41 33% 78%;
+  --primary: 89 33% 63%;
+  --primary-foreground: 206 16% 14%;
+  --secondary: 200 12% 28%;
+  --secondary-foreground: 41 33% 78%;
+  --muted: 200 12% 27%;
+  --muted-foreground: 112 9% 60%;
+  --accent: 198 12% 32%;
+  --accent-foreground: 41 33% 82%;
+  --destructive: 358 66% 72%;
+  --destructive-foreground: 206 16% 14%;
+  --success: 89 33% 63%;
+  --border: 198 11% 33%;
+  --input: 198 11% 33%;
+  --ring: 89 33% 63%;
+  --editor-bg: #272e33;
+  --pele-bg: #2d353b;
+  --pele-fg: #d3c6aa;
+  --pele-muted: #9da9a0;
+  --pele-line: #859289;
+  --pele-surface: #343f44;
+  --pele-surface-alt: #3d484d;
+  --pele-border: #56635f;
+  --pele-accent: #a7c080;
+  --pele-series-1: #a7c080;
+  --pele-series-2: #83c092;
+  --pele-series-3: #7fbbb3;
+  --pele-series-4: #dbbc7f;
+  --pele-series-5: #e69875;
+  --pele-series-6: #e67e80;
+  --pele-series-7: #d699b6;
+  --pele-series-8: #9da9a0;
+}
+:root[data-theme="everforest-dark"] .hljs-comment, :root[data-theme="everforest-dark"] .hljs-quote { color: #859289; }
+:root[data-theme="everforest-dark"] .hljs-keyword, :root[data-theme="everforest-dark"] .hljs-selector-tag { color: #e67e80; }
+:root[data-theme="everforest-dark"] .hljs-string, :root[data-theme="everforest-dark"] .hljs-doctag { color: #a7c080; }
+:root[data-theme="everforest-dark"] .hljs-title, :root[data-theme="everforest-dark"] .hljs-section, :root[data-theme="everforest-dark"] .hljs-name { color: #83c092; }
+:root[data-theme="everforest-dark"] .hljs-variable, :root[data-theme="everforest-dark"] .hljs-template-variable { color: #e69875; }
+:root[data-theme="everforest-dark"] .hljs-type, :root[data-theme="everforest-dark"] .hljs-built_in, :root[data-theme="everforest-dark"] .hljs-number, :root[data-theme="everforest-dark"] .hljs-attr { color: #dbbc7f; }
+
+:root[data-theme="gruvbox-dark"] {
+  --background: 0 0% 16%;
+  --foreground: 38 40% 71%;
+  --card: 20 3% 19%;
+  --card-foreground: 38 40% 71%;
+  --popover: 20 4% 22%;
+  --popover-foreground: 38 40% 75%;
+  --primary: 24 76% 60%;
+  --primary-foreground: 0 0% 12%;
+  --secondary: 20 5% 24%;
+  --secondary-foreground: 38 40% 75%;
+  --muted: 20 5% 24%;
+  --muted-foreground: 33 14% 58%;
+  --accent: 20 6% 29%;
+  --accent-foreground: 38 45% 80%;
+  --destructive: 2 76% 65%;
+  --destructive-foreground: 0 0% 12%;
+  --success: 70 36% 56%;
+  --border: 20 6% 29%;
+  --input: 20 6% 29%;
+  --ring: 24 76% 60%;
+  --editor-bg: #242424;
+  --pele-bg: #282828;
+  --pele-fg: #d4be98;
+  --pele-muted: #a89984;
+  --pele-line: #928374;
+  --pele-surface: #32302f;
+  --pele-surface-alt: #3c3836;
+  --pele-border: #5a524c;
+  --pele-accent: #e78a4e;
+  --pele-series-1: #e78a4e;
+  --pele-series-2: #a9b665;
+  --pele-series-3: #d8a657;
+  --pele-series-4: #7daea3;
+  --pele-series-5: #ea6962;
+  --pele-series-6: #d3869b;
+  --pele-series-7: #89b482;
+  --pele-series-8: #a89984;
+}
+:root[data-theme="gruvbox-dark"] .hljs-comment, :root[data-theme="gruvbox-dark"] .hljs-quote { color: #928374; }
+:root[data-theme="gruvbox-dark"] .hljs-keyword, :root[data-theme="gruvbox-dark"] .hljs-selector-tag { color: #ea6962; }
+:root[data-theme="gruvbox-dark"] .hljs-string, :root[data-theme="gruvbox-dark"] .hljs-doctag { color: #a9b665; }
+:root[data-theme="gruvbox-dark"] .hljs-title, :root[data-theme="gruvbox-dark"] .hljs-section, :root[data-theme="gruvbox-dark"] .hljs-name { color: #7daea3; }
+:root[data-theme="gruvbox-dark"] .hljs-variable, :root[data-theme="gruvbox-dark"] .hljs-template-variable { color: #e78a4e; }
+:root[data-theme="gruvbox-dark"] .hljs-type, :root[data-theme="gruvbox-dark"] .hljs-built_in, :root[data-theme="gruvbox-dark"] .hljs-number, :root[data-theme="gruvbox-dark"] .hljs-attr { color: #d8a657; }
+
+:root[data-theme="dracula"] {
+  --background: 231 15% 18%;
+  --foreground: 60 30% 96%;
+  --card: 232 15% 21%;
+  --card-foreground: 60 30% 96%;
+  --popover: 232 15% 24%;
+  --popover-foreground: 60 30% 96%;
+  --primary: 265 89% 78%;
+  --primary-foreground: 231 15% 14%;
+  --secondary: 232 14% 28%;
+  --secondary-foreground: 60 30% 96%;
+  --muted: 232 14% 27%;
+  --muted-foreground: 225 27% 65%;
+  --accent: 232 14% 32%;
+  --accent-foreground: 60 30% 98%;
+  --destructive: 0 100% 67%;
+  --destructive-foreground: 60 30% 98%;
+  --success: 135 68% 62%;
+  --border: 232 14% 32%;
+  --input: 232 14% 32%;
+  --ring: 265 89% 78%;
+  --editor-bg: #232530;
+  --pele-bg: #282a36;
+  --pele-fg: #f8f8f2;
+  --pele-muted: #9aa7d6;
+  --pele-line: #6272a4;
+  --pele-surface: #343746;
+  --pele-surface-alt: #44475a;
+  --pele-border: #6272a4;
+  --pele-accent: #bd93f9;
+  --pele-series-1: #bd93f9;
+  --pele-series-2: #ff79c6;
+  --pele-series-3: #8be9fd;
+  --pele-series-4: #50fa7b;
+  --pele-series-5: #ffb86c;
+  --pele-series-6: #ff5555;
+  --pele-series-7: #f1fa8c;
+  --pele-series-8: #6272a4;
+}
+:root[data-theme="dracula"] .hljs-comment, :root[data-theme="dracula"] .hljs-quote { color: #6272a4; }
+:root[data-theme="dracula"] .hljs-keyword, :root[data-theme="dracula"] .hljs-selector-tag { color: #ff79c6; }
+:root[data-theme="dracula"] .hljs-string, :root[data-theme="dracula"] .hljs-doctag { color: #f1fa8c; }
+:root[data-theme="dracula"] .hljs-title, :root[data-theme="dracula"] .hljs-section, :root[data-theme="dracula"] .hljs-name { color: #50fa7b; }
+:root[data-theme="dracula"] .hljs-variable, :root[data-theme="dracula"] .hljs-template-variable { color: #8be9fd; }
+:root[data-theme="dracula"] .hljs-type, :root[data-theme="dracula"] .hljs-built_in, :root[data-theme="dracula"] .hljs-number, :root[data-theme="dracula"] .hljs-attr { color: #bd93f9; }

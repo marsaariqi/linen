@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useTabStore } from '../store/useTabStore'
 import type { AppSettings } from '../store/useTabStore'
+import { THEMES } from '../lib/themes'
 import { appDataDir, join } from '@tauri-apps/api/path'
 import { exists } from '@tauri-apps/plugin-fs'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
-import { X, RefreshCw, FolderOpen, ExternalLink } from 'lucide-react'
+import { X, RefreshCw, FolderOpen, ExternalLink, Monitor, Sun, Moon, Check } from 'lucide-react'
+import { cn } from '../lib/utils'
 
 interface Props {
   onClose: () => void
@@ -15,6 +17,9 @@ export default function SettingsPanel({ onClose }: Props) {
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [updateMessage, setUpdateMessage] = useState('')
   const [updateUrl, setUpdateUrl] = useState('')
+
+  const lightThemes = THEMES.filter(t => t.mode === 'light')
+  const darkThemes = THEMES.filter(t => t.mode === 'dark')
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true)
@@ -61,35 +66,128 @@ export default function SettingsPanel({ onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm p-4">
-      <div className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl w-full max-w-xl max-h-[86vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/40 shrink-0">
           <h2 className="font-semibold text-lg">Settings</h2>
-          <button onClick={onClose} className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          >
             <X size={18} />
           </button>
         </div>
 
         <div className="p-5 overflow-y-auto flex-1 space-y-8">
-          <div className="space-y-5">
-            <h3 className="font-medium text-xs text-muted-foreground uppercase tracking-wider font-semibold">Appearance & Behavior</h3>
-
+          {/* Theme Picker */}
+          <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div className="pr-4">
-                <div className="font-medium text-sm">Theme</div>
-                <div className="text-xs text-muted-foreground mt-0.5">Select the app visual theme</div>
-              </div>
-              <select
-                value={settings.theme}
-                onChange={(e) => updateSettings({ theme: e.target.value as AppSettings['theme'] })}
-                className="appearance-none bg-background text-foreground border border-border rounded-md pl-3 pr-8 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 cursor-pointer settings-select border-r-0"
+              <h3 className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Theme</h3>
+              <button
+                type="button"
+                onClick={() => updateSettings({ theme: 'system' })}
+                className={cn(
+                  'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-all cursor-pointer',
+                  settings.theme === 'system'
+                    ? 'bg-primary/12 text-primary border-primary/40'
+                    : 'bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/60'
+                )}
               >
-                <option value="system">System</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-                <option value="cat">Cat</option>
-              </select>
+                <Monitor size={12} />
+                Follow System
+                {settings.theme === 'system' && <Check size={12} />}
+              </button>
             </div>
+
+            {/* Light Themes */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                <Sun size={12} />
+                Light
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {lightThemes.map((t) => {
+                  const selected = settings.theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => updateSettings({ theme: t.id })}
+                      className={cn(
+                        'flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-all cursor-pointer',
+                        selected
+                          ? 'border-primary bg-primary/8 ring-1 ring-primary/40'
+                          : 'border-border bg-background/60 hover:bg-muted/50 hover:border-border/80'
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center -space-x-1 shrink-0">
+                          {t.swatches.map((hex, i) => (
+                            <span
+                              key={i}
+                              className="w-3.5 h-3.5 rounded-full border border-black/15 shadow-xs"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                        <span className="text-xs font-medium text-foreground truncate">{t.label}</span>
+                      </div>
+                      {selected && <Check size={13} className="text-primary shrink-0" />}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Dark Themes */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                <Moon size={12} />
+                Dark
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {darkThemes.map((t) => {
+                  const selected = settings.theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => updateSettings({ theme: t.id })}
+                      className={cn(
+                        'flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-all cursor-pointer',
+                        selected
+                          ? 'border-primary bg-primary/8 ring-1 ring-primary/40'
+                          : 'border-border bg-background/60 hover:bg-muted/50 hover:border-border/80'
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center -space-x-1 shrink-0">
+                          {t.swatches.map((hex, i) => (
+                            <span
+                              key={i}
+                              className="w-3.5 h-3.5 rounded-full border border-white/15 shadow-xs"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                        <span className="text-xs font-medium text-foreground truncate">{t.label}</span>
+                      </div>
+                      {selected && <Check size={13} className="text-primary shrink-0" />}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-5">
+            <h3 className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Editor & Copy</h3>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -148,7 +246,7 @@ export default function SettingsPanel({ onClose }: Props) {
           </div>
 
           <div className="space-y-5">
-            <h3 className="font-medium text-xs text-muted-foreground uppercase tracking-wider font-semibold">Session</h3>
+            <h3 className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Session</h3>
             <div className="flex items-center justify-between">
               <div className="pr-4">
                 <div className="font-medium text-sm">Restore Session</div>
@@ -187,7 +285,7 @@ export default function SettingsPanel({ onClose }: Props) {
           </div>
 
           <div className="space-y-5">
-            <h3 className="font-medium text-xs text-muted-foreground uppercase tracking-wider font-semibold">About</h3>
+            <h3 className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">About</h3>
             <div className="bg-muted/30 p-5 rounded-xl border border-border shadow-sm">
               <div className="flex justify-between items-start mb-4">
                 <div>
@@ -203,8 +301,8 @@ export default function SettingsPanel({ onClose }: Props) {
                   disabled={checkingUpdate}
                   className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/80 transition-colors disabled:opacity-50 text-sm font-medium cursor-pointer shadow-sm border border-border"
                 >
-                  <RefreshCw size={16} className={checkingUpdate ? "animate-spin" : ""} />
-                  {checkingUpdate ? "Checking for updates..." : "Check for Updates"}
+                  <RefreshCw size={16} className={checkingUpdate ? 'animate-spin' : ''} />
+                  {checkingUpdate ? 'Checking for updates...' : 'Check for Updates'}
                 </button>
                 <button
                   onClick={handleOpenAppFolder}
@@ -214,7 +312,7 @@ export default function SettingsPanel({ onClose }: Props) {
                   Open App Folder
                 </button>
                 {updateMessage && (
-                  <div className={`text-sm text-center font-medium ${updateUrl ? 'text-amber-600 dark:text-amber-400 cat:text-amber-300' : 'text-green-600 dark:text-green-400 cat:text-green-300'}`}>
+                  <div className={`text-sm text-center font-medium ${updateUrl ? 'text-amber-600 dark:text-amber-400' : 'text-success'}`}>
                     {updateMessage}
                   </div>
                 )}

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+@import "./themes.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant cat (&:where(.cat, .cat *));
@@ -16,6 +17,7 @@
   --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-success: hsl(var(--success));
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
   --color-accent: hsl(var(--accent));
@@ -57,10 +59,12 @@
     --accent-foreground: 240 5.9% 10%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
+    --success: 142 52% 36%;
     --border: 240 5.9% 90%;
     --input: 240 5.9% 90%;
     --ring: 240 10% 3.9%;
     --radius: 0.5rem;
+    --editor-bg: hsl(var(--card));
     --pele-bg: hsl(0 0% 100%);
     --pele-fg: hsl(240 10% 10%);
     --pele-muted: hsl(240 4% 46%);
@@ -98,9 +102,11 @@
     --accent-foreground: 0 0% 98%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
+    --success: 142 46% 56%;
     --border: 240 4.8% 18%;
     --input: 240 4.8% 18%;
     --ring: 240 4.9% 83.9%;
+    --editor-bg: hsl(225 6% 10%);
     --pele-bg: hsl(240 10% 6%);
     --pele-fg: hsl(0 0% 94%);
     --pele-muted: hsl(240 5% 65%);
@@ -136,9 +142,11 @@
     --accent-foreground: 270 12% 6%;
     --destructive: 0 62% 45%;
     --destructive-foreground: 40 30% 90%;
+    --success: 162 42% 64%;
     --border: 270 12% 20%;
     --input: 270 12% 20%;
     --ring: 340 70% 68%;
+    --editor-bg: hsl(270 12% 8%);
     --pele-bg: hsl(270 12% 8%);
     --pele-fg: hsl(40 30% 90%);
     --pele-muted: hsl(270 10% 68%);
@@ -262,8 +270,9 @@
 }
 
 .code-copy-btn[data-copied="true"] {
-  color: hsl(142 71% 45%);
-  border-color: hsl(142 71% 45% / 0.35);
+  color: hsl(var(--success));
+  background-color: hsl(var(--success) / 0.1);
+  border-color: hsl(var(--success) / 0.32);
 }
 
 .pele-diagram svg {
@@ -307,19 +316,14 @@
   background-color: hsl(var(--primary) / 0.06) !important;
 }
 
-/* Darker editor + gutter in dark/cat modes */
-.dark .editor-container .cm-editor,
-.cat .editor-container .cm-editor {
-  background-color: hsl(225 6% 10%) !important;
+/* Theme-adaptive editor + gutter surface */
+.editor-container .cm-editor,
+.editor-container .cm-scroller {
+  background-color: var(--editor-bg) !important;
 }
-.dark .editor-container .cm-scroller,
-.cat .editor-container .cm-scroller {
-  background-color: hsl(225 6% 10%) !important;
-}
-.dark .editor-container .cm-gutters,
-.cat .editor-container .cm-gutters {
-  background-color: hsl(225 6% 10%) !important;
-  border-right-color: hsl(225 6% 14%) !important;
+.editor-container .cm-gutters {
+  background-color: var(--editor-bg) !important;
+  border-right-color: hsl(var(--border)) !important;
 }
 
 /* Find match highlight decoration */

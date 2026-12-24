@@ -188,13 +188,12 @@ sequenceDiagram
 
 ## Themes
 
-Linen includes three themes — change them in **Settings**:
+Linen includes **13 curated themes** (plus **Follow System**) with a visual swatch picker in **Settings**:
 
-| Theme     | Vibe                          |
-| --------- | ----------------------------- |
-| **Light** | Clean, bright, classic        |
-| **Dark**  | Low-light friendly, modern    |
-| **Cat**   | Deep purple + pink accents 🐱 |
+| Mode      | Themes                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| **Light** | Light, Catppuccin Latte, Solarized Light, Everforest Light                                              |
+| **Dark**  | Dark, Cat 🐱, Tokyo Night, Catppuccin Mocha, Vesper, Nord, Everforest Dark, Gruvbox Material, Dracula   |
 
 ---
 

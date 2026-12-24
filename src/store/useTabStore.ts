@@ -5,6 +5,8 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { basename } from '@tauri-apps/api/path'
 import { migrateTempImagesOnSave } from '../lib/imageAssets'
+import { isValidThemeSetting } from '../lib/themes'
+import type { ThemeSetting } from '../lib/themes'
 import welcomeContent from '../Welcome.md?raw'
 
 export interface TabData {
@@ -20,7 +22,7 @@ export interface TabData {
 
 export interface AppSettings {
   restoreLastSession: boolean
-  theme: 'light' | 'dark' | 'system' | 'cat'
+  theme: ThemeSetting
   viewMode: 'source' | 'split' | 'preview'
   sourceWrap: boolean
   copyTableStyle: 'html' | 'markdown-codeblock'
@@ -557,6 +559,7 @@ export const useTabStore = create<TabStoreState>((set, get) => ({
         const settings: AppSettings = {
           ...defaultSettings,
           ...session.settings,
+          theme: isValidThemeSetting(rawSettings.theme) ? rawSettings.theme : defaultSettings.theme,
           fontSize: typeof rawSettings.fontSize === 'number'
             ? clampFontSize(rawSettings.fontSize)
             : DEFAULT_FONT_SIZE,

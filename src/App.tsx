@@ -4,6 +4,7 @@ import {
   isSupportedDocumentPath,
   DEFAULT_FONT_SIZE,
 } from "./store/useTabStore";
+import { resolveTheme } from "./lib/themes";
 import TabBar from "./components/TabBar";
 import EditorPane from "./components/EditorPane";
 import PreviewPane from "./components/PreviewPane";
@@ -114,21 +115,18 @@ function App() {
     };
   }, []);
 
-  const resolvedTheme =
-    settings.theme === "system" ? (osDark ? "dark" : "light") : settings.theme;
-
-  const previewTheme =
-    resolvedTheme === "cat"
-      ? "cat"
-      : resolvedTheme === "dark"
-        ? "dark"
-        : "light";
+  const activeTheme = resolveTheme(settings.theme, osDark);
+  const isDarkTheme = activeTheme.mode === "dark";
 
   useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove("light", "dark", "cat");
-    root.classList.add(previewTheme);
-  }, [previewTheme]);
+    root.classList.add(activeTheme.mode);
+    if (activeTheme.id === "cat") {
+      root.classList.add("cat");
+    }
+    root.setAttribute("data-theme", activeTheme.id);
+  }, [activeTheme.id, activeTheme.mode]);
 
   const activeTab = tabs.find((t) => t.isActive);
   const activeTabId = activeTab?.id;
@@ -346,7 +344,6 @@ function App() {
     );
 
   const previewKey = activeTab?.id ?? "none";
-  const isDarkTheme = previewTheme === "dark" || previewTheme === "cat";
   const viewMode = settings.viewMode as ViewMode;
 
   return (
@@ -526,7 +523,7 @@ function App() {
                       key={previewKey}
                       content={activeTab.content}
                       tabId={activeTab.id}
-                      resolvedTheme={previewTheme}
+                      resolvedTheme={isDarkTheme ? "dark" : "light"}
                       fontSize={settings.fontSize}
                     />
                   </Panel>

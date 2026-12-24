@@ -17,7 +17,7 @@ interface Props {
   content: string
   tabId: string
   filePath: string | null
-  resolvedTheme: 'light' | 'dark' | 'cat'
+  resolvedTheme: 'light' | 'dark'
   fontSize: number
   onContentChange: (markdown: string) => void
   onOpenExternalLink: (url: string) => void
@@ -69,7 +69,7 @@ export default function LivePreviewEditor({
   const userTyping = useRef(false)
   const lastEditTime = useRef(0)
 
-  const isDark = resolvedTheme === 'dark' || resolvedTheme === 'cat'
+  const isDark = resolvedTheme === 'dark'
 
   const handleChange = useCallback((value: string) => {
     userTyping.current = true
